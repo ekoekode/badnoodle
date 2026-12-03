@@ -2,7 +2,7 @@
 
 Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-C and MagSafe cable is really doing, plus what the HDMI port is showing.
 
-**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.1-beta)**
+**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.2-beta)**
 
 > Early beta: checked with sample data, not yet across real hardware. The app is not notarized, so on first launch open
 > System Settings → Privacy & Security and choose Open Anyway.
@@ -14,6 +14,8 @@ Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-
 | Edge card | Speed and power at the screen edge next to the port. Hover for the Mac → cable → device chain. |
 | Thunderbolt | Hover shows the dock and what hangs off it as a tree. |
 | HDMI | The screen's mode, marked with an HDMI-shaped icon. |
+| Desktop Macs | Cards stack under the menu bar and name their port. No edge markers. |
+| Updates | Optional daily check of GitHub releases. |
 | Menu panel | One line per port. Right-click for the menu. |
 | Link | Where the bottleneck is, and what a better cable would save. |
 | Power | Live watts, voltages the charger offers, dips. |
@@ -57,7 +59,8 @@ BadNoodle.app/Contents/MacOS/BadNoodle --demo-data --demo
 - In a daisy chain, USB devices are listed under the first Thunderbolt box.
 - Display checks cover DisplayPort over USB-C and Thunderbolt.
 - New screens are English only.
-- No automatic updates. No network use.
+- No network use unless you turn on the update check (off by default). It asks GitHub for the release list once a day and asks
+  before opening the download page. The app never installs anything itself.
 - Not signed with a Developer ID or notarized yet.
 
 ## Test on a real Mac

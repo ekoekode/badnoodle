@@ -27,6 +27,8 @@ struct Card: View {
     var links: [ChainLink] { r.dataChain.isEmpty ? r.powerChain : Array(r.dataChain.prefix(3)) }
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
+            // On a desktop the position says nothing, so the card names its port.
+            if Overlay.desktop { Text(r.place).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary) }
             // The status icon sits in the headline row, so it takes no column of its own.
             HStack(spacing: 6) {
                 Group { if r.hdmi { HDMIMark() } else { Image(systemName: r.icon).font(.system(size: 12, weight: .semibold)) } }.foregroundStyle(color)
@@ -97,12 +99,12 @@ struct Card: View {
         .modifier(Glass())
         .fixedSize()
         .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: left ? .leading : .trailing)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Overlay.desktop ? .topTrailing : left ? .leading : .trailing)
     }
 }
 /// Small glass indicator on the edge: shows where you can hover. Clicks pass through.
 struct Hint: View {
-    var hdmi = false, left = true
+    var hdmi = false, left = true, magsafe = false
     var body: some View {
         if hdmi {
             // The plug outline upright, its cut corners pointing away from the edge.
@@ -113,7 +115,17 @@ struct Hint: View {
                 .frame(width: 9, height: 40)
                 .shadow(color: .black.opacity(0.25), radius: 1.5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else { capsule }
+        } else if magsafe { pins }
+        else { capsule }
+    }
+    /// Fatter than the USB-C capsule, with the connector's five contacts as dots.
+    var pins: some View {
+        Capsule().fill(.regularMaterial)
+            .overlay(VStack(spacing: 3) { ForEach(0..<5, id: \.self) { _ in Circle().fill(.primary.opacity(0.75)).frame(width: 4.5, height: 4.5) } })
+            .overlay(Capsule().strokeBorder(.primary.opacity(0.45), lineWidth: 1))
+            .shadow(color: .black.opacity(0.25), radius: 1.5)
+            .frame(width: 11, height: 46)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     var capsule: some View {
         Group {
@@ -138,6 +150,23 @@ struct Glass: ViewModifier {
 }
 
 @MainActor final class Overlay {
+    /// No battery means a desktop: its ports say nothing about screen edges, so cards stack under the menu bar.
+    static let desktop: Bool = {
+        if CommandLine.arguments.contains("--laptop") { return false }
+        let battery = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        if battery != 0 { IOObjectRelease(battery); return false }
+        return true
+    }()
+    /// Where each open card's window belongs, top card first.
+    private func stack() {
+        guard Self.desktop, let s = Self.screen() else { return }
+        var top = s.visibleFrame.maxY
+        for (_, w) in panels.sorted(by: { $0.key < $1.key }) {
+            guard let fit = (w.contentView as? NSHostingView<Card>)?.fittingSize else { continue }
+            w.setFrame(NSRect(x: s.visibleFrame.maxX - fit.width, y: top - fit.height, width: fit.width, height: fit.height), display: true)
+            top -= fit.height - 18      // the cards' own padding overlaps
+        }
+    }
     private var panels: [Int: NSPanel] = [:]
     private var timers: [Int: Timer] = [:]
     private var hints: [Int: NSPanel] = [:]
@@ -148,7 +177,7 @@ struct Glass: ViewModifier {
     /// Hint for each occupied port when its card is not open.
     func syncHints(_ ports: [PortReport]) {
         var want: Set<Int> = []
-        for p in ports where Self.hintsOn && p.active && panels[p.id] == nil {
+        for p in ports where !Self.desktop && Self.hintsOn && p.active && panels[p.id] == nil {
             guard Self.frame(p) != nil, let s = Self.screen() else { continue }
             want.insert(p.id)
             let r = NSRect(x: Self.left(p) ? s.frame.minX : s.frame.maxX - 14, y: Self.center(p) - 26, width: 14, height: 52)
@@ -157,7 +186,7 @@ struct Glass: ViewModifier {
                 w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false
                 w.level = .statusBar; w.ignoresMouseEvents = true; w.hidesOnDeactivate = false
                 w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-                w.contentView = NSHostingView(rootView: Hint(hdmi: p.hdmi, left: Self.left(p)))
+                w.contentView = NSHostingView(rootView: Hint(hdmi: p.hdmi, left: Self.left(p), magsafe: p.magsafe))
                 hints[p.id] = w; return w
             }()
             if w.frame != r { w.setFrame(r, display: true) }
@@ -166,14 +195,16 @@ struct Glass: ViewModifier {
         for (n, w) in hints where !want.contains(n) { w.orderOut(nil); hints[n] = nil }
     }
     static func screen() -> NSScreen? {
-        NSScreen.screens.first {
+        // A desktop's cards belong on the screen with the menu bar.
+        let fallback = desktop ? NSScreen.screens.first : NSScreen.main
+        return NSScreen.screens.first {
             guard let id = $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
             return CGDisplayIsBuiltin(id.uint32Value) != 0
-        } ?? NSScreen.main
+        } ?? fallback
     }
     static let size = NSSize(width: 420, height: 440)
     var details: (Int) -> Void = { _ in }
-    static func left(_ p: PortReport) -> Bool { !p.location.hasPrefix("right") && p.location != "sd" }
+    static func left(_ p: PortReport) -> Bool { !desktop && !p.location.hasPrefix("right") && p.location != "sd" }
     static func frame(_ p: PortReport) -> NSRect? {
         guard let s = screen() else { return nil }
         let l = p.location
@@ -189,7 +220,7 @@ struct Glass: ViewModifier {
     static func center(_ p: PortReport) -> CGFloat { frame(p).map(\.midY) ?? 0 }
     /// Narrow strip along the edge that reveals the display.
     static func edge(_ p: PortReport) -> NSRect? {
-        guard let f = frame(p) else { return nil }
+        guard !desktop, let f = frame(p) else { return nil }
         // Same height on screen as before the card window grew.
         return NSRect(x: left(p) ? f.minX - 1 : f.maxX - 5, y: center(p) - 35, width: 6, height: 70)
     }
@@ -197,6 +228,7 @@ struct Glass: ViewModifier {
     func card(_ p: PortReport) -> NSRect? {
         guard let w = panels[p.id] else { return nil }
         let f = w.frame
+        if Self.desktop { return f.insetBy(dx: 12, dy: 12) }
         let fit = (w.contentView as? NSHostingView<Card>)?.fittingSize ?? NSSize(width: 300, height: 108)
         let cw = min(f.width, fit.width), ch = max(80, min(f.height, fit.height))
         return NSRect(x: Self.left(p) ? f.minX - 1 : f.maxX - cw, y: f.midY - ch / 2, width: cw + 1, height: ch)
@@ -231,10 +263,11 @@ struct Glass: ViewModifier {
             w.alphaValue = 0
         }
         w.orderFrontRegardless()
+        if Self.desktop { stack() }
         NSAnimationContext.runAnimationGroup { c in
             c.duration = 0.3; c.timingFunction = CAMediaTimingFunction(name: .easeOut)
             w.animator().alphaValue = 1
-            w.animator().setFrame(NSRect(origin: end, size: size), display: true)
+            if !Self.desktop { w.animator().setFrame(NSRect(origin: end, size: size), display: true) }
         }
         timers[p.id]?.invalidate()
         let n = p.id
@@ -252,10 +285,12 @@ struct Glass: ViewModifier {
             guard let host = panels[p.id]?.contentView as? CardHost, let a = shownAs[p.id] else { continue }
             host.rootView = card(for: p, settled: a.0, left: Self.left(p), interactive: a.1)
         }
+        stack()
     }
     func hide(_ n: Int) {
         timers[n]?.invalidate()
         guard let w = panels.removeValue(forKey: n) else { return }
+        stack()
         NSAnimationContext.runAnimationGroup({ c in c.duration = 0.35; w.animator().alphaValue = 0 },
                                              completionHandler: { MainActor.assumeIsolated { w.orderOut(nil) } })
     }
@@ -301,6 +336,9 @@ struct Glass: ViewModifier {
         }
         // Reads happen on events; this first one is the baseline.
         read()
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--demo") }) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { Update.askOnce(); Update.schedule() } }
+        }
     }
 
     // MARK: Reading
@@ -542,6 +580,8 @@ struct Glass: ViewModifier {
         a.informativeText = L("Füge sie in deinen Fehlerbericht ein. Sie enthält die Ports, Gerätenamen und dein Mac-Modell, keine Seriennummern.", "Paste it into your bug report. It contains the ports, device names and your Mac model, no serial numbers.")
         NSApp.activate(ignoringOtherApps: true); a.runModal()
     }
+    @objc func toggleUpdates() { Update.enabled.toggle(); Update.schedule() }
+    @objc func checkNow() { Update.check(manual: true) }
     @objc func about() {
         let a = NSAlert(); a.messageText = "BadNoodle \(Delegate.version)"
         a.informativeText = "Based on CablePeek (© 2026 diegobruegger-prog) and the WhatCable engine (© 2026 Darryl Morley), both MIT licensed. Not affiliated with either, or with Apple."
@@ -570,8 +610,13 @@ struct Glass: ViewModifier {
         m.addItem(withTitle: L("Anzeigen", "Show now"), action: #selector(showAll), keyEquivalent: "").target = self
         let l = m.addItem(withTitle: L("Beim Anmelden starten", "Launch at login"), action: #selector(login), keyEquivalent: ""); l.target = self
         l.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        if !Overlay.desktop {
         let h = m.addItem(withTitle: L("Markierung am Rand zeigen", "Show edge markers"), action: #selector(edgeHints), keyEquivalent: ""); h.target = self
         h.state = Overlay.hintsOn ? .on : .off
+        }
+        let u = m.addItem(withTitle: L("Täglich nach Updates suchen", "Check for updates daily"), action: #selector(toggleUpdates), keyEquivalent: ""); u.target = self
+        u.state = Update.enabled ? .on : .off
+        m.addItem(withTitle: L("Jetzt nach Updates suchen …", "Check for updates now…"), action: #selector(checkNow), keyEquivalent: "").target = self
         m.addItem(withTitle: L("Diagnose kopieren", "Copy diagnostics"), action: #selector(copyDiagnostics), keyEquivalent: "").target = self
         m.addItem(withTitle: "About and credits", action: #selector(about), keyEquivalent: "").target = self
         m.addItem(withTitle: L("Beenden", "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
