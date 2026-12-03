@@ -2,7 +2,7 @@
 
 Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-C and MagSafe cable is really doing, plus what the HDMI port is showing.
 
-**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.2-beta)**
+**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.3-beta)**
 
 > Early beta: checked with sample data, not yet across real hardware. The app is not notarized, so on first launch open
 > System Settings → Privacy & Security and choose Open Anyway.
@@ -26,8 +26,8 @@ Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-
 ## How it reads
 
 One reader (the WhatCable engine, plus port position, drive names and the SD slot). It runs when macOS reports a change, every
-second while something is on screen or a cable has just been plugged in, and every 5 seconds while a known or saved cable is
-connected. Otherwise it does not run.
+second while something is on screen or a cable has just been plugged in, and every 10 seconds while a known or saved cable is
+connected (choose 5, 10, 30 or 60 seconds, or only on changes, in the menu). Otherwise it does not run.
 
 ## Build
 

@@ -361,13 +361,21 @@ struct Glass: ViewModifier {
         }
     }
 
-    /// 1 s while visible or settling, 5 s while a known or saved cable is plugged in, otherwise only events.
+    /// Seconds between reads while nothing is open and a known or saved cable is in. 0 = only on events.
+    static let intervals = [5, 10, 30, 60, 0]
+    static var interval: Int {
+        get { UserDefaults.standard.object(forKey: "refreshSeconds") as? Int ?? 10 }
+        set { UserDefaults.standard.set(newValue, forKey: "refreshSeconds") }
+    }
+    @objc func setInterval(_ item: NSMenuItem) { Delegate.interval = item.tag; schedule() }
+
+    /// 1 s while visible or settling, the chosen interval while a known or saved cable is plugged in, otherwise only events.
     func schedule() {
         next?.invalidate(); next = nil
         let followed = ports.contains { p in p.active && (p.cableKnown || p.cable.map(store.isSaved) == true) }
         let wait: Double
         if sampleData || onScreen || !connectedAt.isEmpty { wait = 1 }
-        else if followed { wait = 5 }
+        else if followed && Delegate.interval > 0 { wait = Double(Delegate.interval) }
         else { engine.stop(); return }
         let t = Timer(timeInterval: wait, repeats: false) { _ in MainActor.assumeIsolated { self.read() } }
         t.tolerance = wait * 0.2; RunLoop.main.add(t, forMode: .common)
@@ -614,6 +622,13 @@ struct Glass: ViewModifier {
         let h = m.addItem(withTitle: L("Markierung am Rand zeigen", "Show edge markers"), action: #selector(edgeHints), keyEquivalent: ""); h.target = self
         h.state = Overlay.hintsOn ? .on : .off
         }
+        let every = m.addItem(withTitle: L("Kabelwerte aktualisieren (geschlossen)", "Refresh cable stats when closed"), action: nil, keyEquivalent: "")
+        let choices = NSMenu()
+        for s in Delegate.intervals {
+            let c = choices.addItem(withTitle: s == 0 ? L("Nur bei Änderungen", "Only on changes") : L("Alle \(s) Sekunden", "Every \(s) seconds"), action: #selector(setInterval(_:)), keyEquivalent: "")
+            c.target = self; c.tag = s; c.state = s == Delegate.interval ? .on : .off
+        }
+        every.submenu = choices
         let u = m.addItem(withTitle: L("Täglich nach Updates suchen", "Check for updates daily"), action: #selector(toggleUpdates), keyEquivalent: ""); u.target = self
         u.state = Update.enabled ? .on : .off
         m.addItem(withTitle: L("Jetzt nach Updates suchen …", "Check for updates now…"), action: #selector(checkNow), keyEquivalent: "").target = self
