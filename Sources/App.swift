@@ -328,7 +328,7 @@ struct Glass: ViewModifier {
         item.button?.target = self; item.button?.action = #selector(clicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         popover.behavior = .transient
-        let host = NSHostingController(rootView: PanelView(store: store, open: { [weak self] s, p in self?.openDetail(s, p) }, menu: { [weak self] in self?.showMenu() }))
+        let host = NSHostingController(rootView: PanelView(store: store, open: { [weak self] s, p in self?.openDetail(s, p) }))
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
         overlay.details = { [weak self] n in self?.openDetail(self?.ports.first { $0.id == n }?.hdmi == true ? .display : .link, n) }
@@ -371,8 +371,6 @@ struct Glass: ViewModifier {
         get { UserDefaults.standard.object(forKey: "refreshSeconds") as? Int ?? 10 }
         set { UserDefaults.standard.set(newValue, forKey: "refreshSeconds") }
     }
-    @objc func setInterval(_ item: NSMenuItem) { Delegate.interval = item.tag; schedule() }
-
     /// 1 s while visible or settling, the chosen interval while a known or saved cable is plugged in, otherwise only events.
     func schedule() {
         next?.invalidate(); next = nil
@@ -511,16 +509,7 @@ struct Glass: ViewModifier {
     }
     func icon() {
         let slow = ports.contains { $0.active && $0.health == .warn && !$0.volumes.isEmpty }
-        // Custom icon: USB-C port. Slow = small dot, not a warning triangle.
-        let img = NSImage(size: NSSize(width: 24, height: 16), flipped: false) { _ in
-            NSColor.black.set()
-            let port = NSBezierPath(roundedRect: NSRect(x: 1, y: 4, width: 17, height: 8), xRadius: 4, yRadius: 4)
-            port.lineWidth = 1.5; port.stroke()
-            NSBezierPath(roundedRect: NSRect(x: 5, y: 7.1, width: 9, height: 1.8), xRadius: 0.9, yRadius: 0.9).fill()
-            if slow { NSBezierPath(ovalIn: NSRect(x: 19, y: 10.5, width: 4.5, height: 4.5)).fill() }
-            return true
-        }
-        img.isTemplate = true
+        let img = MenuIcon.current.image(slow: slow)
         img.accessibilityDescription = slow ? L("BadNoodle: langsame Verbindung", "BadNoodle: slow connection") : "BadNoodle"
         item.button?.image = img
     }
@@ -563,11 +552,7 @@ struct Glass: ViewModifier {
         })
     }
     @objc func showAll() { for p in ports where p.active { overlay.show(p, settled: true, seconds: 8) }; read() }
-    @objc func edgeHints() { Overlay.hintsOn.toggle(); overlay.syncHints(ports) }
-    @objc func login() {
-        do { if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() } }
-        catch { NSAlert(error: error).runModal() }
-    }
+    @objc func settings() { openDetail(.settings, nil) }
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev" }
     /// Text for bug reports: same as --dump, plus app, macOS and Mac model. No serials, no file names beyond volume names.
     static func diagnostics(_ ports: [PortReport]) -> String {
@@ -595,11 +580,9 @@ struct Glass: ViewModifier {
         a.informativeText = L("Füge sie in deinen Fehlerbericht ein. Sie enthält die Ports, Gerätenamen und dein Mac-Modell, keine Seriennummern.", "Paste it into your bug report. It contains the ports, device names and your Mac model, no serial numbers.")
         NSApp.activate(ignoringOtherApps: true); a.runModal()
     }
-    @objc func toggleUpdates() { Update.enabled.toggle(); Update.schedule() }
-    @objc func checkNow() { Update.check(manual: true) }
     @objc func about() {
         let a = NSAlert(); a.messageText = "BadNoodle \(Delegate.version)"
-        a.informativeText = "Based on CablePeek (© 2026 diegobruegger-prog) and the WhatCable engine (© 2026 Darryl Morley), both MIT licensed. Not affiliated with either, or with Apple."
+        a.informativeText = "Based on CablePeek (© 2026 diegobruegger-prog) and the WhatCable engine (© 2026 Darryl Morley), both MIT licensed. Menu bar icons include shapes from Tabler Icons (MIT), Material Design Icons and Material Symbols (Apache 2.0). Not affiliated with any of these, or with Apple."
         NSApp.activate(ignoringOtherApps: true); a.runModal()
     }
     func menuNeedsUpdate(_ m: NSMenu) {
@@ -623,24 +606,7 @@ struct Glass: ViewModifier {
         }
         m.addItem(.separator())
         m.addItem(withTitle: L("Anzeigen", "Show now"), action: #selector(showAll), keyEquivalent: "").target = self
-        let l = m.addItem(withTitle: L("Beim Anmelden starten", "Launch at login"), action: #selector(login), keyEquivalent: ""); l.target = self
-        l.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        if !Overlay.desktop {
-        let h = m.addItem(withTitle: L("Markierung am Rand zeigen", "Show edge markers"), action: #selector(edgeHints), keyEquivalent: ""); h.target = self
-        h.state = Overlay.hintsOn ? .on : .off
-        }
-        let every = m.addItem(withTitle: L("Kabelwerte aktualisieren (geschlossen)", "Refresh cable stats when closed"), action: nil, keyEquivalent: "")
-        let choices = NSMenu()
-        for s in Delegate.intervals {
-            let c = choices.addItem(withTitle: s == 0 ? L("Nur bei Änderungen", "Only on changes") : L("Alle \(s) Sekunden", "Every \(s) seconds"), action: #selector(setInterval(_:)), keyEquivalent: "")
-            c.target = self; c.tag = s; c.state = s == Delegate.interval ? .on : .off
-        }
-        every.submenu = choices
-        let u = m.addItem(withTitle: L("Täglich nach Updates suchen", "Check for updates daily"), action: #selector(toggleUpdates), keyEquivalent: ""); u.target = self
-        u.state = Update.enabled ? .on : .off
-        m.addItem(withTitle: L("Jetzt nach Updates suchen …", "Check for updates now…"), action: #selector(checkNow), keyEquivalent: "").target = self
-        m.addItem(withTitle: L("Diagnose kopieren", "Copy diagnostics"), action: #selector(copyDiagnostics), keyEquivalent: "").target = self
-        m.addItem(withTitle: "About and credits", action: #selector(about), keyEquivalent: "").target = self
+        m.addItem(withTitle: L("Einstellungen …", "Settings…"), action: #selector(settings), keyEquivalent: ",").target = self
         m.addItem(withTitle: L("Beenden", "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 }

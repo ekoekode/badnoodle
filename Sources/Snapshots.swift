@@ -10,11 +10,11 @@ import AppKit
         for t in 0..<90 { store.update(Sample.reports(tick: t), now: start.addingTimeInterval(Double(t))) }
         store.add(Sample.reports()[1].cable!, port: 1)
         let route = Route()
-        for (name, screen, port) in [("link", Screen.link, 1), ("power", .power, 101), ("display", .display, 3), ("cable", .cable, 1), ("cables", .cables, 1)] {
+        for (name, screen, port) in [("link", Screen.link, 1), ("power", .power, 101), ("display", .display, 3), ("cable", .cable, 1), ("cables", .cables, 1), ("settings", .settings, 1)] {
             route.screen = screen; route.port = port
             save(DetailView(store: store, route: route).frame(height: 700), "\(dir)/\(name).png")
         }
-        save(PanelView(store: store, open: { _, _ in }, menu: {}), "\(dir)/panel.png")
+        save(PanelView(store: store, open: { _, _ in }), "\(dir)/panel.png")
         for (i, r) in Sample.reports().enumerated() {
             for hover in [false, true] {
                 save(Card(r: r, settled: true, left: true, interactive: hover).frame(width: 340, height: 280), "\(dir)/card\(i)-\(hover ? "large" : "small").png")

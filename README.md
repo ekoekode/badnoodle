@@ -2,7 +2,7 @@
 
 Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-C and MagSafe cable is really doing, plus what the HDMI port is showing.
 
-**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.4-beta)**
+**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.5-beta)**
 
 > Early beta: port reading checked on one MacBook Pro; much else only with sample data. The app is not notarized, so on first launch open
 > System Settings → Privacy & Security and choose Open Anyway.
@@ -15,7 +15,8 @@ Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-
 | Thunderbolt | Hover shows the dock and what hangs off it as a tree. |
 | HDMI | The screen's mode, marked with an HDMI-shaped icon. |
 | Desktop Macs | Cards stack under the menu bar and name their port. No edge markers. |
-| Updates | Optional daily check of GitHub releases. |
+| Updates | Optional daily check. One click downloads, installs and restarts. |
+| Settings | Menu bar icon (six noodle bowls), startup, edge markers, refresh interval, updates, diagnostics and credits, in one tab. |
 | Menu panel | One line per port. Right-click for the menu. |
 | Charge and data | The cable box marks ⚡ charge and ⇄ data: lit when seen in use or stated by the cable's chip, dim when not confirmed. |
 | Link | Where the bottleneck is, and what a better cable would save. |
@@ -29,7 +30,7 @@ Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-
 
 One reader (the WhatCable engine, plus port position, drive names and the SD slot). It runs when macOS reports a change, every
 second while something is on screen or a cable has just been plugged in, and every 10 seconds while a known or saved cable is
-connected (choose 5, 10, 30 or 60 seconds, or only on changes, in the menu). Otherwise it does not run.
+connected (choose 5, 10, 30 or 60 seconds, or only on changes, in Settings). Otherwise it does not run.
 
 ## Build
 
@@ -61,8 +62,9 @@ BadNoodle.app/Contents/MacOS/BadNoodle --demo-data --demo
 - In a daisy chain, USB devices are listed under the first Thunderbolt box.
 - Display checks cover DisplayPort over USB-C and Thunderbolt.
 - New screens are English only.
-- No network use unless you turn on the update check (off by default). It asks GitHub for the release list once a day and asks
-  before opening the download page. The app never installs anything itself.
+- No network use unless you turn on the update check (off by default). It asks GitHub for the release list once a day. It downloads
+  and installs only after you click Install Update, and only if the file matches the release's checksum. Releases are not signed
+  with a Developer ID, so that check relies on the GitHub account being secure.
 - Not signed with a Developer ID or notarized yet.
 
 ## Test on a real Mac
@@ -77,3 +79,5 @@ BadNoodle.app/Contents/MacOS/BadNoodle --demo-data --demo
 Built on [CablePeek](https://github.com/diegobruegger-prog/cablepeek) (MIT, © 2026 diegobruegger-prog) and the engine of
 [WhatCable](https://github.com/darrylmorley/whatcable) (MIT, © 2026 Darryl Morley), vendored in `Vendor/WhatCable/` at commit
 `dd253886`, unchanged. No WhatCable Pro code is included. Not affiliated with either project or with Apple.
+
+Menu bar icons include shapes from [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT), [Material Design Icons](https://github.com/Templarian/MaterialDesign) and [Material Symbols](https://github.com/google/material-design-icons) (Apache 2.0); see `ICONS-LICENSE.txt`.

@@ -102,7 +102,7 @@ footer{padding:70px 0 48px;color:var(--muted);font-size:14.5px;text-align:center
 <div class="hero">
   <h1><span class="bowl">🍜</span> Find the bad noodle<br>in your cable drawer.</h1>
   <p class="lead">A Mac menu bar app that shows what each USB-C, Thunderbolt, MagSafe and HDMI connection is really doing. Plug in and read it at the edge of your screen.</p>
-  <a class="btn primary" href="https://github.com/ekoekode/badnoodle/releases/tag/v0.4-beta">Download the beta</a>
+  <a class="btn primary" href="https://github.com/ekoekode/badnoodle/releases/tag/v0.5-beta">Download the beta</a>
   <a class="btn" href="https://github.com/ekoekode/badnoodle">View source</a>
   <p class="note">Free and open source · Apple Silicon · macOS 14 or later · early beta, not yet notarized</p>
 </div>
@@ -173,7 +173,8 @@ footer{padding:70px 0 48px;color:var(--muted);font-size:14.5px;text-align:center
     <div class="card"><span>🗂️</span><h3>My cables</h3><p>Save a cable with a chip. Track uses, dropouts, peak watts and best speeds, then copy a report.</p></div>
     <div class="card"><span>💾</span><h3>Drives and SD cards</h3><p>Eject from the card. The built-in SD slot shows its bus speed.</p></div>
     <div class="card"><span>🪶</span><h3>Quiet when idle</h3><p>It reads when macOS reports a change, and on a timer only while you are looking or a known or saved cable is in.</p></div>
-    <div class="card"><span>🔒</span><h3>Private</h3><p>No accounts or analytics. The only network use is an update check, off unless you turn it on.</p></div>
+    <div class="card"><span>🔒</span><h3>Private</h3><p>No accounts or analytics. The only network use is checking for and installing updates, off unless you ask.</p></div>
+    <div class="card"><span>⚙️</span><h3>Settings</h3><p>Pick one of six noodle bowl icons, set startup and refresh, and install updates with one click.</p></div>
     <div class="card"><span>🆓</span><h3>No paid tier</h3><p>Every screen is included. MIT licensed.</p></div>
   </div>
 </section>
@@ -188,15 +189,16 @@ footer{padding:70px 0 48px;color:var(--muted);font-size:14.5px;text-align:center
     <figure><div><img src="img/cable.png" alt="Cable check screen with pin map"></div><figcaption>Cable check: pins and health</figcaption></figure>
     <figure><div><img src="img/cables.png" alt="My cables screen"></div><figcaption>My cables: a record for each</figcaption></figure>
     <figure><div style="aspect-ratio:660/672"><img src="img/panel.png" alt="Menu bar panel listing every port"></div><figcaption>Menu panel: one line per port</figcaption></figure>
+    <figure><div><img src="img/settings.png" alt="Settings screen with menu bar icon choices"></div><figcaption>Settings: icon, startup, updates</figcaption></figure>
   </div>
 </section>
 
 <section id="install" class="reveal">
   <h2>Install</h2>
   <ol class="steps">
-    <li><b>Download</b>Get the zip from the <a href="https://github.com/ekoekode/badnoodle/releases/tag/v0.4-beta">beta release</a>, open it and move BadNoodle to Applications.</li>
+    <li><b>Download</b>Get the zip from the <a href="https://github.com/ekoekode/badnoodle/releases/tag/v0.5-beta">beta release</a>, open it and move BadNoodle to Applications.</li>
     <li><b>Allow it once</b>The app is not notarized, so macOS blocks the first launch. Open System Settings → Privacy &amp; Security and choose Open Anyway.</li>
-    <li><b>Plug something in</b>Look for 🍜's port icon in the menu bar and the card at the screen edge.</li>
+    <li><b>Plug something in</b>Look for the noodle icon in the menu bar and the card at the screen edge.</li>
   </ol>
   <p class="sub" style="margin:28px 0 8px">Or build it yourself with the Command Line Tools:</p>
 <pre>git clone https://github.com/ekoekode/badnoodle
@@ -207,7 +209,7 @@ open BadNoodle.app</pre>
 
 <section id="limits" class="reveal">
   <h2>What to know first</h2>
-  <div class="beta"><b>This is an early beta.</b> Port reading has been checked on one MacBook Pro. Docks, drives, screens and most cables have not been verified on hardware. Please <a href="https://github.com/ekoekode/badnoodle/issues">report what looks wrong</a>; "Copy diagnostics" in the menu gives the details.</div>
+  <div class="beta"><b>This is an early beta.</b> Port reading has been checked on one MacBook Pro. Docks, drives, screens and most cables have not been verified on hardware. Please <a href="https://github.com/ekoekode/badnoodle/issues">report what looks wrong</a>; "Diagnostics" in Settings gives the details.</div>
   <ul class="plain">
     <li>HDMI cables have no chip a Mac can read. Only the screen's mode is shown.</li>
     <li>Behind a hub or dock, only the cable between the Mac and the hub can be identified.</li>

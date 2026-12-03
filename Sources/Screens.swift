@@ -3,7 +3,7 @@ import Charts
 import AppKit
 
 enum Screen: String, CaseIterable, Identifiable {
-    case link = "Link", power = "Power", display = "Display", cable = "Cable check", cables = "My cables"
+    case link = "Link", power = "Power", display = "Display", cable = "Cable check", cables = "My cables", settings = "Settings"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -12,6 +12,7 @@ enum Screen: String, CaseIterable, Identifiable {
         case .display: return "display"
         case .cable: return "stethoscope"
         case .cables: return "cable.connector"
+        case .settings: return "gearshape"
         }
     }
 }
@@ -35,7 +36,7 @@ struct DetailView: View {
             HStack {
                 Text(route.screen.rawValue).font(.system(size: 17, weight: .bold))
                 Spacer()
-                if route.screen != .cables && !active.isEmpty {
+                if route.screen != .cables && route.screen != .settings && !active.isEmpty {
                     Picker("Port", selection: Binding(get: { current?.id ?? 0 }, set: { route.port = $0 })) {
                         ForEach(active) { Text($0.place).tag($0.id) }
                     }.labelsHidden().fixedSize()
@@ -44,6 +45,7 @@ struct DetailView: View {
             ScrollView {
                 VStack(spacing: 8) {
                     if route.screen == .cables { CablesScreen(store: store) }
+                    else if route.screen == .settings { SettingsScreen() }
                     else if let r = current {
                         switch route.screen {
                         case .link: LinkScreen(r: r, store: store)
@@ -334,7 +336,6 @@ struct CableCard: View {
 struct PanelView: View {
     @ObservedObject var store: Store
     var open: (Screen, Int?) -> Void
-    var menu: () -> Void
     var body: some View {
         VStack(spacing: 6) {
             HStack { Text("🍜 BadNoodle").font(.system(size: 14, weight: .semibold)); Spacer() }
@@ -348,7 +349,7 @@ struct PanelView: View {
             HStack(spacing: 6) {
                 button("Power", "chart.line.uptrend.xyaxis") { open(.power, nil) }
                 button("Cables", "cable.connector") { open(.cables, nil) }
-                button("More", "gearshape", menu)
+                button("Settings", "gearshape") { open(.settings, nil) }
             }.padding(.top, 4)
         }
         .padding(12).frame(width: 330)

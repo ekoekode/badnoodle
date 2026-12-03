@@ -12,3 +12,4 @@
 /docs/plans/
 .DS_Store
 !/docs/.nojekyll
+!ICONS-LICENSE.txt
