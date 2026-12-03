@@ -76,11 +76,12 @@ struct SavedCable: Codable, Identifiable {
         }
         guard let key, let i = cables.firstIndex(where: { $0.id == key }) else { return }
         var c = cables[i]
+        if let id = r.cable, id.proved { c.rating = id.rating }
         c.peakW = max(c.peakW, r.contractW ?? 0)
         if let g = r.gbps {
             if c.speeds.isEmpty { c.speeds = [g] } else { c.speeds[c.speeds.count - 1] = max(c.speeds.last!, g) }
         }
-        let changed = c.peakW != cables[i].peakW || c.speeds != cables[i].speeds
+        let changed = c.peakW != cables[i].peakW || c.rating != cables[i].rating || c.speeds != cables[i].speeds
         if changed || now.timeIntervalSince(c.lastSeen) > 60 { c.lastSeen = now; cables[i] = c; save() }
     }
 

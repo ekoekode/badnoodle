@@ -8,10 +8,12 @@ enum Sample {
         a.powerOut = PowerFlow(watts: 2.5, live: true, volts: 5.1, amps: 0.49)
         a.volumes = ["Backup"]; a.devices = [("Backup", "480 Mb/s")]; a.gbps = 0.48
         a.dataVerdict = Verdict(health: .warn, title: "Swap the cable", sub: "10 Gb/s possible, cable 480M")
-        a.dataChain = [ChainLink(icon: "laptopcomputer", label: "Mac", value: "40G"), ChainLink(icon: "cable.connector", label: "Cable", value: "480M", weak: true),
+        a.dataChain = [ChainLink(icon: "laptopcomputer", label: "Mac", value: "40G"), ChainLink(icon: "cable.connector", label: "Cable", value: "480M", weak: true, caps: CableCaps(charge: true, data: true)),
                        ChainLink(icon: "externaldrive", label: "Device", value: "10G"), ChainLink(icon: "waveform.path.ecg", label: "Now", value: "480M")]
         a.copyNow = 2500; a.copyBest = 100; a.emarker = true; a.flipped = true; a.liquid = false
         a.cable = CableID(key: "sample-white", maker: "Sample Co", rating: "480 Mb/s · 60 W")
+        a.facts = CableFacts(type: "Passive", data: "480 Mb/s", current: "3 A", watts: 60, volts: 20, brands: "Sample Co", chipMaker: "Sample Silicon",
+                             warnings: [("Odd chip data", "Made-up example.")])
         a.pinsTop = pins("A", ["g", "d", "d", "p", "c", "u", "u", "a", "p", "s", "s", "g"], reversed: false)
         a.pinsBottom = pins("B", ["g", "d", "d", "p", "a", "u", "u", "c", "p", "s", "s", "g"], reversed: true)
         a.healthRows = [HealthRow(title: "Hard resets", value: "0", health: .good), HealthRow(title: "Failed ID reads", value: "40", health: .warn)]
@@ -21,9 +23,9 @@ enum Sample {
         b.powerIn = PowerFlow(watts: 61 + wobble, live: true, volts: 20.1, amps: (61 + wobble) / 20.1); b.contractW = 94
         b.offers = [(5.0, 15), (9, 27), (15, 45), (20, 94)].map { PDOffer(volts: $0.0, watts: $0.1, active: $0.0 == 20) }
         b.powerVerdict = Verdict(health: .good, title: "Charging well", sub: "94 W agreed")
-        b.powerChain = [ChainLink(icon: "powerplug", label: "Charger", value: "94 W"), ChainLink(icon: "cable.connector", label: "Cable", value: "100 W"),
+        b.powerChain = [ChainLink(icon: "powerplug", label: "Charger", value: "94 W"), ChainLink(icon: "cable.connector", label: "Cable", value: "Apple", caps: CableCaps(charge: true, data: false)),
                         ChainLink(icon: "laptopcomputer", label: "Into Mac", value: Fmt.watts(61 + wobble))]
-        b.resistance = 148; b.liquid = false
+        b.resistance = 148; b.liquid = false; b.chargerName = "Sample 94W adapter"
 
         var c = PortReport(id: 3, place: "Right", active: true, location: "right", headline: "40 Gb/s", subtitle: "Thunderbolt · Studio Display", health: .good, icon: "bolt.fill")
         c.gbps = 40; c.emarker = true; c.flipped = false
@@ -36,7 +38,7 @@ enum Sample {
         var d = PortReport(id: 4, place: "Left front", active: true, location: "left-front", headline: "40 Gb/s", subtitle: "Slow drive · Backup", health: .warn, icon: "exclamationmark.triangle")
         d.gbps = 40; d.thunderbolt = true; d.volumes = ["Footage", "Backup"]; d.copyName = "Backup"; d.copyNow = 2500
         d.powerIn = PowerFlow(watts: 96, live: false)
-        d.dataChain = [ChainLink(icon: "laptopcomputer", label: "Mac", value: "40G"), ChainLink(icon: "cable.connector", label: "Cable", value: "40G"),
+        d.dataChain = [ChainLink(icon: "laptopcomputer", label: "Mac", value: "40G"), ChainLink(icon: "cable.connector", label: "Cable", value: "40G", caps: CableCaps(charge: true, data: true)),
                        ChainLink(icon: "server.rack", label: "Dock", value: "40G")]
         d.tree = MainActor.assumeIsolated { Engine.thunderboltTree([("CalDigit TS4", 0)], speed: 40, usb: [
             (0x0110_0000, "Footage", 1e10, true, false), (0x0120_0000, "Backup", 4.8e8, true, false), (0x0130_0000, "Hub", 4.8e8, false, true),

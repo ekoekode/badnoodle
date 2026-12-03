@@ -41,6 +41,10 @@ struct Card: View {
                     Label("\(w) W charger", systemImage: "arrow.down").font(.system(size: 11, weight: .semibold)).labelStyle(.titleAndIcon)
                 } else { PowerLine(r: r) }
             }
+            if let n = r.chipNote, n.reading {
+                Label(n.text, systemImage: n.icon).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            if r.facts?.warnings.isEmpty == false { WarningChip(text: L("Auffälliger Kabelchip", "Odd cable chip")) }
             if interactive {
                 VStack(alignment: .leading, spacing: 8) {
                     if links.count > 1 { Chain(links: links) }
@@ -403,8 +407,10 @@ struct Glass: ViewModifier {
             // Type-C is briefly selected first (5 V, 15 W); USB-PD follows after ~0.5 s. Don't show it until then;
             // pure 5 V chargers still appear after the settling period.
             if !settled, p.slowCharger, p.gbps == nil, p.display == nil { visible[i] = p.detecting() }
+            // macOS reads the cable chip about 5 to 6 s after plugging in; until then say so, not "none".
+            if age < 6, visible[i].chipNote != nil { visible[i].chipNote = ChipNote(icon: "hourglass", text: L("Kabelchip wird gelesen …", "Reading cable chip…"), reading: true) }
             let v = visible[i]
-            let key = "\(v.headline)|\(v.subtitle)|\(v.health)|\(v.contractW ?? 0)|\(settled || v.health != .idle)"
+            let key = "\(v.headline)|\(v.subtitle)|\(v.health)|\(v.contractW ?? 0)|\(settled || v.health != .idle)|\(v.chipNote?.reading == true)|\(v.facts?.warnings.count ?? 0)"
             if shown[p.id] != key, !held.contains(p.id) { shown[p.id] = key; overlay.show(v, settled: settled) }
             if age > 8 { connectedAt[p.id] = nil }
         }
@@ -579,6 +585,7 @@ struct Glass: ViewModifier {
             let parts: [String] = [p.place, "#\(p.id)", at, p.active ? "active" : "empty", p.headline, "|", p.subtitle, "|", verdicts, "|", cable, "|", charge, "|", transports]
             out += parts.joined(separator: " ") + "\n"
             for d in p.devices { out += "    \(d.0) \(d.1)\n" }
+            if let d = p.display { out += "    screen \(d.name) · \(d.resolution) \(d.refresh) · top \(d.top.isEmpty ? "?" : d.top)\n" }
         }
         return out
     }
@@ -608,7 +615,7 @@ struct Glass: ViewModifier {
                     sub.addItem(withTitle: L("Laden", "Charging") + ": \(w) W" + (most > w ? L(", Netzteil bis \(most) W", ", charger up to \(most) W") : ""), action: nil, keyEquivalent: "")
                 }
                 if p.hdmi { sub.addItem(withTitle: L("HDMI-Kabel nicht lesbar", "HDMI cable can't be read"), action: nil, keyEquivalent: "") }
-                else if !p.sd { sub.addItem(withTitle: p.cable.map { L("Kabelchip", "Cable chip") + ": \($0.rating)" } ?? L("Kein Kabelchip gefunden", "No cable chip found"), action: nil, keyEquivalent: "") }
+                else if !p.sd && !p.magsafe { sub.addItem(withTitle: p.cable.map { L("Kabelchip", "Cable chip") + ": \($0.rating)" } ?? L("Kein Kabelchip gefunden", "No cable chip found"), action: nil, keyEquivalent: "") }
                 sub.addItem(withTitle: p.subtitle, action: nil, keyEquivalent: "")
                 i.submenu = sub
             }
@@ -640,15 +647,14 @@ struct Glass: ViewModifier {
 
 @main struct Main {
     @MainActor static func main() {
-        let dump = CommandLine.arguments.contains("--dump"), compare = CommandLine.arguments.contains("--compare")
-        if dump || compare {
+        let dump = CommandLine.arguments.contains("--dump")
+        if dump {
             Task { @MainActor in
                 // The samplers need a moment before live power shows up.
                 let engine = Engine(); engine.start()
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 await engine.refresh()
                 let ports = engine.reports()
-                if compare { print("== old scanner =="); print(Legacy.dump(), terminator: ""); print("== new reader ==") }
                 print(Delegate.diagnostics(ports), terminator: "")
                 exit(0)
             }

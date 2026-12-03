@@ -75,6 +75,33 @@ import WhatCableDarwinBackend
         return r
     }
 
+    static func facts(_ chip: USBPDSOP, _ v: PDVDO.CableVDO, port: AppleHPMInterface, partner: USBPDSOP?) -> CableFacts {
+        let active = CableClassification.resolve(identity: chip, port: port)?.type == .active
+        let amps = v.current.maxAmps
+        var f = CableFacts(type: active ? L("Aktiv", "Active") : L("Passiv", "Passive"), data: Fmt.gbps(v.speed.maxGbps),
+                           current: "\(Int(amps)) A", watts: v.maxWatts, volts: v.maxVoltageEncoded == 3 ? 50 : 20)
+        if let x = chip.certStatVDO?.xid, let c = CableDB.certifications(forXID: x).first {
+            f.certified = c.model.isEmpty ? c.company : "\(c.company) · \(c.model)"
+        }
+        let word = chip.vdos.count > 3 ? chip.vdos[3] : 0
+        var brands: [String] = []
+        for b in CableDB.curatedCables(vid: chip.vendorID, pid: chip.productID, cableVDO: word).map(\.brand) where !b.isEmpty && !brands.contains(b) { brands.append(b) }
+        if !brands.isEmpty { f.brands = brands.prefix(3).joined(separator: ", ") }
+        f.chipMaker = EmarkerSilicon.shortName(for: chip.vendorID)
+        f.warnings = CableTrustReport(identity: chip, partner: partner).flags.filter { $0.severity == .warning }.map { (short($0), $0.detail) }
+        return f
+    }
+
+    static func short(_ f: TrustFlag) -> String {
+        switch f {
+        case .zeroVendorID, .eMarkerVIDBlankRegisteredPartner: return L("Hersteller-ID leer", "Blank maker ID")
+        case .vidNotInUSBIFList, .vidCommunityKnownNotUSBIF: return L("Hersteller nicht gelistet", "Unlisted maker ID")
+        case .eprClaimedWithLowMaxVoltage: return L("Leistungsangabe widersprüchlich", "Power claim doesn't add up")
+        case .reservedSpeedEncoding, .reservedCurrentEncoding, .reservedCableLatencyEncoding, .invalidVDOVersion, .invalidCableTermination:
+            return L("Ungültige Chipdaten", "Odd chip data")
+        }
+    }
+
     static func hdmiReport(_ dp: IOPortTransportStateDisplayPort) -> PortReport {
         var r = PortReport(id: hdmiBase + dp.parentPortNumber, place: "HDMI")
         r.location = "right-hdmi"; r.hdmi = true; r.icon = "hdmi"; r.active = dp.link.active
@@ -97,7 +124,8 @@ import WhatCableDarwinBackend
         } else { r.headline = L("Bildschirm", "Display") }
         let warn = display?.verdict.health == .warn
         r.health = warn ? .warn : .good
-        r.subtitle = warn ? L("Kabel und Einstellungen prüfen", "Check cable and settings") : "HDMI · \(name)"
+        r.subtitle = warn ? L("Kabel und Einstellungen prüfen", "Check cable and settings")
+            : display?.verdict.title == "Below top mode" ? L("Bildschirm kann mehr", "Screen can do more") : "HDMI · \(name)"
         r.dataChain = [ChainLink(icon: "laptopcomputer", label: "Mac", value: "HDMI"),
                        ChainLink(icon: "cable.connector", label: L("Nicht lesbar", "Can't read"), value: "?", unknown: true),
                        ChainLink(icon: "display", label: "Screen", value: screen)]
@@ -177,8 +205,27 @@ import WhatCableDarwinBackend
                             ("Cable product ID", String(format: "0x%04X", chip.productID))]
         }
 
+        let sole = Set(s.powerSources.filter { $0.winning != nil }.compactMap(\.portKey)).count == 1
+        let charging = sources.compactMap(\.winning).max { $0.maxPowerMW < $1.maxPowerMW }
+        let above3A = (charging?.maxCurrentMA ?? 0) > 3000
+        if let chip, let v = chip.cableVDO {
+            r.facts = facts(chip, v, port: port, partner: identities.first { $0.endpoint == .sop })
+        } else if !mag, !port.transportsActive.isEmpty || charging != nil || !port.matchingDevices(from: s.usbDevices).isEmpty {
+            // MagSafe has nothing to read, so it gets no note.
+            if !port.transportsSupported.isEmpty && !port.transportsSupported.contains("CC") {
+                r.chipNote = ChipNote(icon: "slash.circle", text: L("Dieser Port kann es nicht lesen", "This port can't read it"))
+            } else if above3A {
+                r.chipNote = ChipNote(icon: "bolt", text: L("5-A-Kabel, hier nicht gelesen", "5 A cable, not read here"))
+            } else if port.transportsActive.contains("CIO") {
+                r.chipNote = ChipNote(icon: "questionmark.circle", text: L("Chip antwortet nicht", "No reply from a chip"))
+            } else {
+                r.chipNote = ChipNote(icon: "bolt", text: L("Stärkeres Netzteil oder Thunderbolt probieren", "Try a stronger charger or Thunderbolt"))
+            }
+        }
+
         // Data link
         let cio = s.cioCapabilities.first { $0.canonicallyMatches(port: port) }
+        var cableSeen: Double?
         if let d = DataLinkDiagnostic(port: port, identities: identities, devices: usb,
                                       usb3Transports: s.usb3Transports, cio: cio, thunderboltSwitches: s.thunderboltSwitches) {
             let f = d.facts
@@ -198,15 +245,24 @@ import WhatCableDarwinBackend
             r.dataVerdict = v
             var links: [ChainLink] = []
             if let h = f.hostGbps { links.append(ChainLink(icon: "laptopcomputer", label: "Mac", value: Fmt.short(h), weak: weak == "Mac")) }
-            links.append(ChainLink(icon: "cable.connector", label: "Cable", value: f.cableGbps.map(Fmt.short) ?? "?", weak: weak == "Cable"))
+            links.append(ChainLink(icon: "cable.connector", label: "Cable", value: f.cableGbps.map(Fmt.short) ?? "", weak: weak == "Cable"))
             if let g = f.deviceGbps { links.append(ChainLink(icon: "externaldrive", label: "Device", value: Fmt.short(g), weak: weak == "Device")) }
             links.append(ChainLink(icon: "waveform.path.ecg", label: "Now", value: Fmt.short(f.activeGbps)))
             r.dataChain = links
             r.gbps = f.activeGbps
+            cableSeen = f.cableGbps
             if case .cableLimit(_, let capable) = d.bottleneck, !r.volumes.isEmpty {
                 r.copyNow = 100_000 / Link.realMBs(f.activeGbps * 1e9)
                 r.copyBest = 100_000 / Link.realMBs(capable * 1e9)
             }
+        }
+
+        // The chip's speed field covers USB only: a Thunderbolt link can prove more than it says.
+        let tier = port.transportsActive.contains("CIO") ? [2: 20.0, 3: 40, 4: 80][cio?.negotiatedLinkSpeed ?? 0] : nil
+        if let g = cableSeen ?? tier, let v = chip?.cableVDO, g > v.speed.maxGbps {
+            r.facts?.data = Fmt.gbps(g)
+            r.cable?.rating = "\(Fmt.gbps(g)) · \(v.maxWatts) W"
+            r.cable?.proved = true
         }
 
         // Charging
@@ -226,8 +282,17 @@ import WhatCableDarwinBackend
             }
             r.powerVerdict = v
             if let w = c.chargerW { r.powerChain.append(ChainLink(icon: "powerplug", label: "Charger", value: "\(w) W", weak: weak == "Charger")) }
-            r.powerChain.append(ChainLink(icon: "cable.connector", label: "Cable", value: c.cableW.map { "\($0) W" } ?? "?", weak: weak == "Cable"))
+            // A MagSafe cable has no rating the Mac can read, only a maker. Name it rather than showing "?".
+            let apple = identities.contains { ($0.endpoint == .sopPrime || $0.endpoint == .sopDoublePrime) && $0.vendorID == 0x05AC }
+            let rating = c.cableW.map { "\($0) W" } ?? (mag ? (apple ? "Apple" : "MagSafe") : above3A ? "5 A" : "")
+            r.powerChain.append(ChainLink(icon: "cable.connector", label: "Cable", value: rating, weak: weak == "Cable"))
         }
+
+        // What the cable is known to do: seen in use, or stated by its chip. Unlit means not confirmed.
+        let caps = CableCaps(charge: charging != nil || mon?.portSamples.contains { $0.portKey == key && $0.watts > 0 } == true || r.facts != nil,
+                             data: !port.transportsActive.allSatisfy { $0 == "CC" } || r.facts != nil)
+        for i in r.dataChain.indices where r.dataChain[i].label == "Cable" { r.dataChain[i].caps = caps }
+        for i in r.powerChain.indices where r.powerChain[i].label == "Cable" { r.powerChain[i].caps = caps }
 
         // Power offers and contract
         if let src = sources.filter({ $0.winning != nil }).max(by: { $0.winning!.maxPowerMW < $1.winning!.maxPowerMW }), let win = src.winning {
@@ -247,8 +312,11 @@ import WhatCableDarwinBackend
                                    amps: live && sample.current > 0 ? Double(sample.current) / 1000 : nil)
         }
         if let w = r.contractW {
-            // System input is one figure for the whole Mac, so it is only credited to a sole charger.
-            let sole = Set(s.powerSources.filter { $0.winning != nil }.compactMap(\.portKey)).count == 1
+            // System input and adapter name are one per Mac, so they are only credited to a sole charger.
+            if sole, let a = s.adapter {
+                let name = [a.manufacturer, a.name].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " ")
+                if !name.isEmpty { r.chargerName = name }
+            }
             if sole, let m = mon, m.externalConnected, m.systemSample.systemPowerIn > 0 {
                 let live = Double(m.systemSample.systemPowerIn) / 1000
                 r.powerIn = PowerFlow(watts: live, live: true, volts: Double(m.systemSample.systemVoltageIn) / 1000,
@@ -257,6 +325,13 @@ import WhatCableDarwinBackend
             } else {
                 r.powerIn = PowerFlow(watts: Double(w), live: false, volts: r.volts, amps: nil)
             }
+        }
+        // Plain USB links get no verdict, so draw the chain here: the cable box carries the charge and data marks.
+        if !mag, r.dataChain.isEmpty, r.powerChain.isEmpty, !r.devices.isEmpty || r.powerOut != nil {
+            var links = [ChainLink(icon: "laptopcomputer", label: "Mac", value: "USB"),
+                         ChainLink(icon: "cable.connector", label: "Cable", value: "", caps: caps)]
+            if let m = main { links.append(ChainLink(icon: "externaldrive", label: "Device", value: Fmt.short(m.bps / 1e9))) }
+            r.dataChain = links
         }
         if mon?.resistancePortKey == key, let e = mon?.resistanceEstimate { r.resistance = Int(e.milliohms.rounded()) }
 
@@ -297,12 +372,22 @@ import WhatCableDarwinBackend
             docks = ThunderboltTopology.flatten(ThunderboltTopology.tree(from: root, in: s.thunderboltSwitches))
                 .map { (ThunderboltLabels.deviceName(for: $0.sw), $0.depth) }
         }
+        // Drives on the Thunderbolt link itself (PCIe, not USB). No link speed of their own to report.
+        var native: [String] = []
+        if r.thunderbolt, let socket = ThunderboltTopology.socketID(for: port),
+           let acio = ThunderboltTopology.hostRoot(forSocketID: socket, in: s.thunderboltSwitches)?.acioRootName,
+           let root = ThunderboltTopology.apciecRootName(fromAcioRootName: acio) {
+            native = (extras.pcie[root] ?? []).filter { !r.volumes.contains($0) }.sorted()
+            r.volumes += native
+            r.devices += native.map { ($0, "Thunderbolt") }
+        }
         summarize(&r, port: port, main: main.map { ($0.volumes.isEmpty ? $0.d.displayName : $0.volumes.joined(separator: ", "), $0.bps, !$0.volumes.isEmpty) },
                   thunderbolt: r.thunderbolt ? docks.first?.name ?? "" : nil)
         if r.thunderbolt {
             r.tree = thunderboltTree(docks, speed: r.gbps,
                                      usb: devices.map { ($0.d.locationID, $0.volumes.isEmpty ? $0.d.displayName : $0.volumes.joined(separator: ", "), $0.bps, !$0.volumes.isEmpty, $0.d.isHub) },
                                      display: r.display)
+            r.tree.insert(contentsOf: native.map { TreeRow(depth: 1, icon: "externaldrive", name: $0) }, at: min(1, r.tree.count))
             if !docks.isEmpty, let i = r.dataChain.firstIndex(where: { $0.label == "Device" }) {
                 r.dataChain[i].label = "Dock"; r.dataChain[i].icon = "server.rack"
             }
@@ -337,7 +422,7 @@ import WhatCableDarwinBackend
         else if thunderbolt != nil { line = "Thunderbolt / USB4" }
         else if let d = r.display { line = d.name }
         else if r.contractW != nil { line = r.slowCharger ? L("Langsames Netzteil", "Slow charger") : L("PD-Netzteil", "PD charger") }
-        else if let c = r.cable { line = L("Nur Kabel oder Strom · ", "Cable or power only · ") + c.rating }
+        else if let c = r.cable { line = L("Kabel · ", "Cable · ") + c.rating }
         else { line = L("Kein Datengerät erkannt", "No data device detected") }
 
         // Any warning wins: data, then power, then display.
@@ -359,7 +444,7 @@ import WhatCableDarwinBackend
         switch d.bottleneck {
         case .fine: v = Verdict(health: .good, title: "Full quality", sub: name)
         case .compressionActive: v = Verdict(health: .good, title: "Full quality", sub: "Using compression")
-        case .belowMonitorMax: v = Verdict(health: .warn, title: "Below top mode", sub: "Check cable and settings")
+        case .belowMonitorMax: v = Verdict(health: .idle, title: "Below top mode", sub: "The screen can do more")
         case .adapterLimit: v = Verdict(health: .warn, title: "Adapter limit", sub: f.branchDevice ?? "Try a direct cable")
         case .unknownMode: v = Verdict(health: .idle, title: "Mode unknown", sub: name)
         }
@@ -377,7 +462,8 @@ import WhatCableDarwinBackend
                              resolution: cur.map { "\($0.width)×\($0.height)" } ?? "—",
                              refresh: cur.map { "\(Int($0.refreshHz.rounded())) Hz" } ?? "—",
                              color: cur?.bitsPerComponent.map { "\($0)-bit" } ?? "—",
-                             needGbps: f.neededGbps, haveGbps: f.deliveredGbps, chain: chain, modes: modes)
+                             needGbps: f.neededGbps, haveGbps: f.deliveredGbps, chain: chain, modes: modes,
+                             top: f.topModeWidth.flatMap { w in f.topModeHeight.map { "\(w)×\($0) \(f.maxRefreshHz ?? 0) Hz" } } ?? "")
     }
 
     static func kind(_ s: USBCPinMap.Signal) -> PinKind {

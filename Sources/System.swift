@@ -11,6 +11,7 @@ struct SystemExtras {
     var locations: [String: String] = [:]       // "Port-USB-C@1" -> "left-back"
     var volumes: [UInt32: [String]] = [:]       // USB locationID -> mounted drive names
     var sd: [SDCard] = []
+    var pcie: [String: [String]] = [:]          // "apciec1" -> drives on that Thunderbolt PCIe link
 
     static func read() -> SystemExtras {
         var x = SystemExtras()
@@ -21,6 +22,11 @@ struct SystemExtras {
             else if d.hasPrefix("Port-USB-C@") { x.locations[d] = location(e) }
         }
         if !m.isEmpty {
+            each("IOMedia") { e in
+                guard let b = prop(e, "BSD Name") as? String, let v = m[b], let root = pcieRoot(e),
+                      x.pcie[root]?.contains(v) != true else { return }
+                x.pcie[root, default: []].append(v)
+            }
             each("IOUSBHostDevice") { e in
                 guard let l = (prop(e, "locationID") as? NSNumber)?.uint32Value else { return }
                 let v = volumes(e, m)
@@ -38,6 +44,24 @@ struct SystemExtras {
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(cls), &it) == KERN_SUCCESS else { return }
         defer { IOObjectRelease(it) }
         while case let e = IOIteratorNext(it), e != 0 { f(e); IOObjectRelease(e) }
+    }
+    /// The Thunderbolt PCIe bridge ("apciecN") a disk hangs under, if any.
+    private static func pcieRoot(_ e: io_registry_entry_t) -> String? {
+        var node = e
+        IOObjectRetain(node)
+        for _ in 0..<40 {
+            var name = [CChar](repeating: 0, count: 128)
+            IORegistryEntryGetName(node, &name)
+            let n = String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            if n.hasPrefix("apciec"), n.dropFirst(6).allSatisfy(\.isNumber) { IOObjectRelease(node); return n }
+            var up: io_registry_entry_t = 0
+            let ok = IORegistryEntryGetParentEntry(node, kIOServicePlane, &up) == KERN_SUCCESS
+            IOObjectRelease(node)
+            guard ok else { return nil }
+            node = up
+        }
+        IOObjectRelease(node)
+        return nil
     }
     private static func mounts() -> [String: String] {
         var p: UnsafeMutablePointer<statfs>?

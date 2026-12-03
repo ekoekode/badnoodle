@@ -11,7 +11,26 @@ struct ChainLink: Identifiable {
     var value: String
     var weak = false
     var unknown = false     // cannot be read; drawn dashed
+    var caps: CableCaps?    // cable box only: charge and data marks
 }
+
+struct CableCaps { var charge: Bool; var data: Bool }
+
+/// What the cable's chip says about itself. Only filled when the chip was read.
+struct CableFacts {
+    var type: String        // Passive or Active
+    var data: String
+    var current: String
+    var watts: Int
+    var volts: Int
+    var certified: String?
+    var brands: String?
+    var chipMaker: String?
+    var warnings: [(title: String, detail: String)] = []
+}
+
+/// Why there are no cable details, in a few words.
+struct ChipNote { var icon: String; var text: String; var reading = false }
 
 /// One line of the Thunderbolt tree on the large card.
 struct TreeRow {
@@ -52,6 +71,7 @@ struct DisplayReport {
     var haveGbps: Double?
     var chain: [ChainLink]
     var modes: [(String, Bool)]     // label, active
+    var top = ""                    // the screen's best mode, for diagnostics
 }
 
 enum PinKind: String, CaseIterable {
@@ -72,6 +92,7 @@ struct CableID: Equatable {
     var maker: String
     var rating: String
     var curated = false     // listed in the engine's cable database
+    var proved = false      // rating raised by what a live link carried
 }
 
 struct PortReport: Identifiable {
@@ -86,6 +107,9 @@ struct PortReport: Identifiable {
     var slowCharger = false
     var cableKnown = false
     var hdmi = false
+    var facts: CableFacts?
+    var chipNote: ChipNote?
+    var chargerName: String?
     var thunderbolt = false
     var tree: [TreeRow] = []
     var copyName = ""           // drive the copy time belongs to, when it is not obvious

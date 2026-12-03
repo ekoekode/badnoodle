@@ -102,7 +102,7 @@ footer{padding:70px 0 48px;color:var(--muted);font-size:14.5px;text-align:center
 <div class="hero">
   <h1><span class="bowl">🍜</span> Find the bad noodle<br>in your cable drawer.</h1>
   <p class="lead">A Mac menu bar app that shows what each USB-C, Thunderbolt, MagSafe and HDMI connection is really doing. Plug in and read it at the edge of your screen.</p>
-  <a class="btn primary" href="https://github.com/ekoekode/badnoodle/releases/tag/v0.3-beta">Download the beta</a>
+  <a class="btn primary" href="https://github.com/ekoekode/badnoodle/releases/tag/v0.4-beta">Download the beta</a>
   <a class="btn" href="https://github.com/ekoekode/badnoodle">View source</a>
   <p class="note">Free and open source · Apple Silicon · macOS 14 or later · early beta, not yet notarized</p>
 </div>
@@ -129,7 +129,7 @@ footer{padding:70px 0 48px;color:var(--muted);font-size:14.5px;text-align:center
     <div class="hl g">⚡︎ <span style="color:#f5f5f7"><span id="watts">61</span> W in</span></div>
     <div class="dim">MagSafe · PD charger</div>
     <div>↓ 94 W charger</div>
-    <div class="chain"><div><b>94 W</b>Charger</div><i></i><div><b>100 W</b>Cable</div><i></i><div><b id="watts2">61 W</b>Into Mac</div></div>
+    <div class="chain"><div><b>94 W</b>Charger</div><i></i><div><b>⚡︎ ⇄ Apple</b>Cable</div><i></i><div><b id="watts2">61 W</b>Into Mac</div></div>
   </div>
 
   <div class="edge r" data-demo="2" style="top:48px">
@@ -160,7 +160,7 @@ footer{padding:70px 0 48px;color:var(--muted);font-size:14.5px;text-align:center
   <p class="sub">Short answers with icons and little diagrams, not paragraphs.</p>
   <div class="grid">
     <div class="card"><span>📍</span><h3>Cards beside the port</h3><p>On a MacBook, a card slides out next to the port. Desktop Macs stack the cards under the menu bar.</p></div>
-    <div class="card"><span>🔗</span><h3>Bottleneck chain</h3><p>Mac → cable → device, with the weak link outlined in red.</p></div>
+    <div class="card"><span>🔗</span><h3>Bottleneck chain</h3><p>Mac → cable → device, with the weak link outlined in red. ⚡︎ and ⇄ mark what the cable is confirmed to do.</p></div>
     <div class="card"><span>⏱️</span><h3>Copy time</h3><p>How long 100 GB takes now, and with a better cable.</p></div>
     <div class="card"><span>⚡</span><h3>Power in and out</h3><p>Watts into the Mac or out to a device. Live on M3 and newer, otherwise the agreed limit.</p></div>
     <div class="card"><span>📈</span><h3>Power monitor</h3><p>A live chart, the voltages your charger offers, and dips as they happen.</p></div>
@@ -169,6 +169,7 @@ footer{padding:70px 0 48px;color:var(--muted);font-size:14.5px;text-align:center
     <div class="card"><span>📺</span><h3>HDMI</h3><p>The screen's current mode, marked with an HDMI-shaped icon.</p></div>
     <div class="card"><span>🌳</span><h3>Dock tree</h3><p>See what hangs off a Thunderbolt dock, and which drive is the slow one.</p></div>
     <div class="card"><span>🩺</span><h3>Cable check</h3><p>Pin map, plug orientation, liquid detection and port health counters.</p></div>
+    <div class="card"><span>🏷️</span><h3>Cable details</h3><p>Type and rating, certification, known brands, warnings about odd chips, and the charger's name.</p></div>
     <div class="card"><span>🗂️</span><h3>My cables</h3><p>Save a cable with a chip. Track uses, dropouts, peak watts and best speeds, then copy a report.</p></div>
     <div class="card"><span>💾</span><h3>Drives and SD cards</h3><p>Eject from the card. The built-in SD slot shows its bus speed.</p></div>
     <div class="card"><span>🪶</span><h3>Quiet when idle</h3><p>It reads when macOS reports a change, and on a timer only while you are looking or a known or saved cable is in.</p></div>
@@ -193,7 +194,7 @@ footer{padding:70px 0 48px;color:var(--muted);font-size:14.5px;text-align:center
 <section id="install" class="reveal">
   <h2>Install</h2>
   <ol class="steps">
-    <li><b>Download</b>Get the zip from the <a href="https://github.com/ekoekode/badnoodle/releases/tag/v0.3-beta">beta release</a>, open it and move BadNoodle to Applications.</li>
+    <li><b>Download</b>Get the zip from the <a href="https://github.com/ekoekode/badnoodle/releases/tag/v0.4-beta">beta release</a>, open it and move BadNoodle to Applications.</li>
     <li><b>Allow it once</b>The app is not notarized, so macOS blocks the first launch. Open System Settings → Privacy &amp; Security and choose Open Anyway.</li>
     <li><b>Plug something in</b>Look for 🍜's port icon in the menu bar and the card at the screen edge.</li>
   </ol>
@@ -206,11 +207,11 @@ open BadNoodle.app</pre>
 
 <section id="limits" class="reveal">
   <h2>What to know first</h2>
-  <div class="beta"><b>This is an early beta.</b> It has been checked with sample data, not yet across real Macs, cables, docks and screens. Please <a href="https://github.com/ekoekode/badnoodle/issues">report what looks wrong</a>; "Copy diagnostics" in the menu gives the details.</div>
+  <div class="beta"><b>This is an early beta.</b> Port reading has been checked on one MacBook Pro. Docks, drives, screens and most cables have not been verified on hardware. Please <a href="https://github.com/ekoekode/badnoodle/issues">report what looks wrong</a>; "Copy diagnostics" in the menu gives the details.</div>
   <ul class="plain">
     <li>HDMI cables have no chip a Mac can read. Only the screen's mode is shown.</li>
     <li>Behind a hub or dock, only the cable between the Mac and the hub can be identified.</li>
-    <li>Drives that connect over Thunderbolt itself may appear without a drive speed or eject button.</li>
+    <li>Drives that connect over Thunderbolt itself show no drive speed, and ejecting them is untested.</li>
     <li>Cables without a chip cannot be saved, and two identical models look the same.</li>
     <li>The MagSafe pin picture is a reference drawing, not a measurement.</li>
     <li>Newer detail screens are in English only.</li>

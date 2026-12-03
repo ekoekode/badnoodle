@@ -2,9 +2,9 @@
 
 Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-C and MagSafe cable is really doing, plus what the HDMI port is showing.
 
-**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.3-beta)**
+**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.4-beta)**
 
-> Early beta: checked with sample data, not yet across real hardware. The app is not notarized, so on first launch open
+> Early beta: port reading checked on one MacBook Pro; much else only with sample data. The app is not notarized, so on first launch open
 > System Settings → Privacy & Security and choose Open Anyway.
 
 ## What you get
@@ -17,9 +17,11 @@ Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-
 | Desktop Macs | Cards stack under the menu bar and name their port. No edge markers. |
 | Updates | Optional daily check of GitHub releases. |
 | Menu panel | One line per port. Right-click for the menu. |
+| Charge and data | The cable box marks ⚡ charge and ⇄ data: lit when seen in use or stated by the cable's chip, dim when not confirmed. |
 | Link | Where the bottleneck is, and what a better cable would save. |
 | Power | Live watts, voltages the charger offers, dips. |
 | Display | Resolution, refresh and link bandwidth. |
+| Cable details | Type, speed and power rating, certification, known brands, chip warnings, why a chip was not read, and the charger's name. |
 | Cable check | Pin map, plug side, liquid, port health. |
 | My cables | A record for each cable you save. |
 
@@ -55,7 +57,7 @@ BadNoodle.app/Contents/MacOS/BadNoodle --demo-data --demo
 - The MagSafe pin picture is a reference drawing, not a measurement.
 - Behind a hub or dock, only the cable between the Mac and the hub can be identified. Devices show their own link speed.
 - HDMI cables have no chip the Mac can read; only the screen mode is shown.
-- Drives that connect over Thunderbolt itself (not USB) may appear without a drive speed or eject button.
+- Drives that connect over Thunderbolt itself (not USB) show no drive speed. Listing and ejecting them is untested on hardware.
 - In a daisy chain, USB devices are listed under the first Thunderbolt box.
 - Display checks cover DisplayPort over USB-C and Thunderbolt.
 - New screens are English only.
@@ -65,7 +67,7 @@ BadNoodle.app/Contents/MacOS/BadNoodle --demo-data --demo
 
 ## Test on a real Mac
 
-1. Run `BadNoodle.app/Contents/MacOS/BadNoodle --compare` with things plugged in. It prints the old scanner and the new reader.
+1. Run `BadNoodle.app/Contents/MacOS/BadNoodle --dump` with things plugged in. It prints what the app reads on each port.
 2. Plug in: a charger (USB-C and MagSafe), a slow and a fast cable with a drive, a dock, a display.
 3. Check each speed and wattage against what you know about the hardware.
 4. Save a cable, unplug it, plug it in again.

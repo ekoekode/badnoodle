@@ -43,7 +43,14 @@ struct Chain: View {
                 if i > 0 { Rectangle().fill(.primary.opacity(0.2)).frame(width: 8, height: 2) }
                 VStack(spacing: 2) {
                     Image(systemName: l.icon).font(.system(size: 12)).frame(height: 15)
-                    Text(l.value).font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    HStack(spacing: 2) {
+                        if let c = l.caps {
+                            Image(systemName: "bolt.fill").opacity(c.charge ? 1 : 0.22)
+                            Image(systemName: "arrow.left.arrow.right").opacity(c.data ? 1 : 0.22)
+                        }
+                        if !l.value.isEmpty { Text(l.value).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6) }
+                    }
+                    .font(.system(size: l.caps == nil ? 12 : 11, weight: .semibold)).frame(height: 15)
                     Text(l.label).font(.system(size: 10)).foregroundStyle(l.weak ? Color.red : .secondary).lineLimit(1)
                 }
                 .foregroundStyle(l.weak ? Color.red : .primary)
@@ -51,9 +58,18 @@ struct Chain: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(l.weak ? Color.red : .primary.opacity(l.unknown ? 0.35 : 0.14),
                                                                       style: StrokeStyle(lineWidth: l.weak ? 2 : 1, dash: l.unknown ? [3, 3] : [])))
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(l.label) \(l.value)\(l.weak ? ", the limit" : "")")
+                .accessibilityLabel("\(l.label) \(l.value)\(l.caps.map { ($0.charge ? ", charges" : "") + ($0.data ? ", carries data" : "") } ?? "")\(l.weak ? ", the limit" : "")")
             }
         }
+    }
+}
+
+struct WarningChip: View {
+    let text: String
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle").font(.system(size: 11, weight: .semibold)).foregroundStyle(.orange)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 8).fill(.orange.opacity(0.15)))
     }
 }
 

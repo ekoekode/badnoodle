@@ -195,11 +195,37 @@ struct CableScreen: View {
     let r: PortReport
     @State private var technical = false
     var body: some View {
+        if let f = r.facts {
+            HStack(spacing: 6) {
+                Tile(icon: "cable.connector", label: "Type", value: f.type)
+                Tile(icon: "gauge", label: "Data", value: f.data)
+                Tile(icon: "bolt", label: "Current", value: f.current)
+                Tile(icon: "battery.100.bolt", label: "Up to \(f.volts) V", value: "\(f.watts) W")
+            }
+            if f.certified != nil || f.brands != nil || f.chipMaker != nil {
+                SectionLabel("Who made it")
+                if let c = f.certified { Row(icon: "checkmark.seal", title: "USB-IF certified", sub: c, health: .good) }
+                if let b = f.brands { Row(icon: "tag", title: "Seen sold as", sub: b) }
+                if let m = f.chipMaker { Row(icon: "cpu", title: "Chip maker", sub: m) }
+            }
+            if !f.warnings.isEmpty {
+                SectionLabel("Be cautious")
+                ForEach(Array(f.warnings.enumerated()), id: \.offset) { WarningChip(text: $0.element.title).help($0.element.detail).frame(maxWidth: .infinity, alignment: .leading) }
+                Text("Not proof of a fake cable.").font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else if let n = r.chipNote {
+            SectionLabel("No chip reading")
+            Row(icon: n.icon, title: n.text)
+        }
+        if let c = r.chargerName {
+            SectionLabel("Charger")
+            Row(icon: "powerplug", title: c, sub: r.contractW.map { "Agreed \($0) W" } ?? "")
+        }
         if r.magsafe { MagSafeDiagram(); SectionLabel("Reference drawing, not a measurement") }
         else if !r.pinsTop.isEmpty { PinMap(top: r.pinsTop, bottom: r.pinsBottom) }
         HStack(spacing: 6) {
             Tile(icon: "arrow.left.arrow.right", label: "Plug side", value: r.flipped.map { $0 ? "Flipped" : "Normal" } ?? "—")
-            Tile(icon: "memorychip", label: "E-marker", value: r.emarker ? "Yes" : "None")
+            Tile(icon: "memorychip", label: "E-marker", value: r.emarker ? "Yes" : r.magsafe ? "—" : "None")
             Tile(icon: "drop", label: "Liquid", value: r.liquid.map { $0 ? "Wet!" : "Dry" } ?? "—", health: r.liquid.map { $0 ? .bad : .good } ?? .idle)
         }
         if !r.healthRows.isEmpty || r.resistance != nil {
