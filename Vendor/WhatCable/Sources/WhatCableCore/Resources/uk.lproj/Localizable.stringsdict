@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%lld displays connected</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Підключено %lld дисплеї</string>
+			<key>many</key>
+			<string>Підключено %lld дисплеїв</string>
+			<key>one</key>
+			<string>Підключено %lld дисплей</string>
+			<key>other</key>
+			<string>Підключено %lld дисплеїв</string>
+		</dict>
+	</dict>
+	<key>via %lld hubs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>через %lld хаби</string>
+			<key>many</key>
+			<string>через %lld хабів</string>
+			<key>one</key>
+			<string>через %lld хаб</string>
+			<key>other</key>
+			<string>через %lld хаба</string>
+		</dict>
+	</dict>
+	<key>%lld USB devices</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld USB-пристрої</string>
+			<key>many</key>
+			<string>%lld USB-пристроїв</string>
+			<key>one</key>
+			<string>%lld USB-пристрій</string>
+			<key>other</key>
+			<string>%lld USB-пристрою</string>
+		</dict>
+	</dict>
+	<key>Show %lld hubs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Показати %lld хаби</string>
+			<key>many</key>
+			<string>Показати %lld хабів</string>
+			<key>one</key>
+			<string>Показати %lld хаб</string>
+			<key>other</key>
+			<string>Показати %lld хаба</string>
+		</dict>
+	</dict>
+	<!-- Pro terminal dashboard, the CLI dashboard flag. -->
+	<key>%lld samples</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld вимір</string>
+			<key>few</key>
+			<string>%lld виміри</string>
+			<key>many</key>
+			<string>%lld вимірів</string>
+			<key>other</key>
+			<string>%lld виміру</string>
+		</dict>
+	</dict>
+	<key>%lld ports idle</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld порт простоює</string>
+			<key>few</key>
+			<string>%lld порти простоюють</string>
+			<key>many</key>
+			<string>%lld портів простоюють</string>
+			<key>other</key>
+			<string>%lld порту простоює</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

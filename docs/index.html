@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BadNoodle: find the bad USB-C cable. A free Mac menu bar app</title>
+<meta name="description" content="Free, open-source Mac menu bar app that shows what each USB-C, Thunderbolt, MagSafe and HDMI connection is really doing: speed, watts, bottlenecks, docks and displays.">
+<link rel="canonical" href="https://ekoekode.github.io/badnoodle/">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍜</text></svg>">
+<meta property="og:type" content="website">
+<meta property="og:title" content="BadNoodle: find the bad noodle in your cable drawer">
+<meta property="og:description" content="See what each cable on your Mac is really doing. Free and open source.">
+<meta property="og:url" content="https://ekoekode.github.io/badnoodle/">
+<meta property="og:image" content="https://ekoekode.github.io/badnoodle/img/panel.png">
+<style>
+:root{--bg:#fbfaf8;--fg:#1d1d1f;--muted:#6e6e73;--card:#fff;--line:#e6e3de;--accent:#e5533d;--accent-fg:#fff;--good:#1f9d55;--warn:#d97706;--bad:#dc2626}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#f5f5f7;--muted:#a1a1a6;--card:#1e1e21;--line:#303035;--accent:#ff7159;--accent-fg:#1a0704;--good:#34d27b;--warn:#ffa026;--bad:#ff5d5d}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+header{display:flex;align-items:center;justify-content:space-between;padding:22px 0;gap:12px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:20px}
+nav a{margin-left:20px;color:var(--muted);font-size:15px}nav a:first-child{margin-left:0}
+.hero{text-align:center;padding:40px 0 20px}
+h1{font-size:clamp(36px,6.4vw,68px);line-height:1.04;letter-spacing:-.03em;margin:0 0 18px}
+.bowl{display:inline-block;animation:bob 3s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-8px) rotate(-6deg)}}
+.lead{font-size:clamp(18px,2.4vw,22px);color:var(--muted);max-width:680px;margin:0 auto 28px}
+.btn{display:inline-block;padding:12px 22px;border-radius:12px;font-weight:600;font-size:16px;margin:5px;border:1px solid var(--line);background:var(--card);color:var(--fg);transition:transform .2s}
+.btn:hover{transform:translateY(-2px);text-decoration:none}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.note{font-size:14px;color:var(--muted);margin:10px 0 0}
+.noodle{display:block;width:100%;height:90px;margin-top:10px}
+.noodle path{fill:none;stroke-linecap:round}
+.noodle .base{stroke:var(--line);stroke-width:12}
+.noodle .flow{stroke:var(--accent);stroke-width:4;stroke-dasharray:18 46;animation:flow 1.2s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-64}}
+/* demo desktop */
+.mac{position:relative;height:480px;border:1px solid var(--line);border-radius:22px;background:#17171b;color:#f5f5f7;overflow:hidden;margin-top:10px;text-align:left}
+.menubar{display:flex;justify-content:flex-end;gap:16px;padding:6px 16px;font-size:13px;background:#ffffff14}
+.center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#8e8e93;font-size:14px;pointer-events:none;text-align:center;padding:0 20px}
+.center b{font-size:56px;display:block}
+.edge{position:absolute;width:280px;background:#2a2a31;border:1px solid #ffffff26;border-radius:20px;padding:13px 15px;font-size:12px;line-height:1.45;opacity:0;transition:transform .55s cubic-bezier(.2,.9,.25,1),opacity .35s;pointer-events:none}
+.edge.l{left:14px;transform:translateX(-120%)}.edge.r{right:14px;transform:translateX(120%)}
+.edge.on{opacity:1;transform:none}
+.hl{font-size:17px;font-weight:600;display:flex;align-items:center;gap:7px}
+.dim{color:#a1a1a6}
+.g{color:#34d27b}.w{color:#ffa026}.b{color:#ff5d5d}
+.chain{display:flex;align-items:center;margin:9px 0}
+.chain div{flex:1;text-align:center;border:1px solid #ffffff2e;border-radius:10px;padding:5px 0;line-height:1.3}
+.chain div b{display:block;font-size:13px}
+.chain div.bad{border:2px solid #ff5d5d;color:#ff5d5d;animation:pulse 1.4s ease-in-out infinite}
+.chain div.unk{border-style:dashed}
+.chain i{width:10px;height:2px;background:#ffffff3d}
+@keyframes pulse{50%{background:#ff5d5d33}}
+.row{display:flex;justify-content:space-between;gap:10px;opacity:0;transform:translateX(-8px);transition:.35s}
+.edge.on .row{opacity:1;transform:none}
+.edge.on .row:nth-child(2){transition-delay:.12s}.edge.on .row:nth-child(3){transition-delay:.24s}.edge.on .row:nth-child(4){transition-delay:.36s}.edge.on .row:nth-child(5){transition-delay:.48s}.edge.on .row:nth-child(6){transition-delay:.6s}
+.in1{padding-left:14px}.in2{padding-left:28px}
+.plug{position:absolute;width:6px;height:44px;border-radius:3px;background:#ffffff59}
+.plug.hdmi{width:9px;border-radius:0;background:#ffffff80;clip-path:polygon(100% 0,100% 100%,45% 100%,0 80%,0 20%,45% 0)}
+.tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:16px 0 0}
+.tabs button{font:inherit;font-size:14px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+section{padding:78px 0 0}
+h2{font-size:clamp(26px,3.6vw,38px);letter-spacing:-.02em;line-height:1.15;margin:0 0 10px}
+.sub{color:var(--muted);max-width:680px;margin:0 0 32px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;transition:transform .25s,border-color .25s}
+.card:hover{transform:translateY(-4px);border-color:var(--accent)}
+.card span{font-size:28px;display:block;margin-bottom:8px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0;color:var(--muted);font-size:15.5px}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:18px;align-items:start}
+figure{margin:0}
+figure div{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#323232;aspect-ratio:76/100}
+figure img{display:block;width:100%;height:auto}
+figcaption{font-size:14.5px;color:var(--muted);margin-top:10px}
+.steps{counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;padding:0;list-style:none}
+.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.steps li::before{content:counter(s);display:inline-block;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-fg);text-align:center;line-height:28px;font-weight:700;font-size:14px;margin-bottom:8px}
+.steps li b{display:block}
+pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow-x:auto;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+ul.plain{color:var(--muted);padding-left:20px}
+.beta{border:1px solid var(--warn);border-radius:16px;padding:18px 22px;background:var(--card)}
+footer{padding:70px 0 48px;color:var(--muted);font-size:14.5px;text-align:center}
+.js .reveal{opacity:0;transform:translateY(28px);transition:opacity .6s,transform .6s}
+.js .reveal.seen{opacity:1;transform:none}
+@media (max-width:640px){.mac{height:520px}.edge{width:calc(100% - 44px)}.center{justify-content:flex-start;padding-top:52px}.center small{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.js .reveal{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand">🍜 BadNoodle</div>
+  <nav><a href="#features">Features</a><a href="#screens">Screens</a><a href="#install">Install</a><a href="#limits">Limits</a><a href="https://github.com/ekoekode/badnoodle">GitHub</a></nav>
+</header>
+
+<div class="hero">
+  <h1><span class="bowl">🍜</span> Find the bad noodle<br>in your cable drawer.</h1>
+  <p class="lead">A Mac menu bar app that shows what each USB-C, Thunderbolt, MagSafe and HDMI connection is really doing. Plug in and read it at the edge of your screen.</p>
+  <a class="btn primary" href="https://github.com/ekoekode/badnoodle/releases/tag/v0.1-beta">Download the beta</a>
+  <a class="btn" href="https://github.com/ekoekode/badnoodle">View source</a>
+  <p class="note">Free and open source · Apple Silicon · macOS 14 or later · early beta, not yet notarized</p>
+</div>
+
+<svg class="noodle" viewBox="0 0 1000 90" preserveAspectRatio="none" aria-hidden="true">
+  <path class="base" d="M0 45C120 -10 210 100 340 45S560 -10 680 45 880 100 1000 45"/>
+  <path class="flow" d="M0 45C120 -10 210 100 340 45S560 -10 680 45 880 100 1000 45"/>
+</svg>
+
+<div class="mac" aria-label="Animated example of the cards BadNoodle shows at the screen edge">
+  <div class="menubar"><span>🍜</span><span>100%</span><span id="clock">9:41</span></div>
+  <div class="center"><b>🍜</b><small>Example cards with made-up devices</small></div>
+
+  <i class="plug" style="left:0;top:90px"></i><i class="plug" style="left:0;top:250px"></i><i class="plug" style="right:0;top:200px"></i><i class="plug hdmi" style="right:0;top:80px"></i>
+
+  <div class="edge l" data-demo="0" style="bottom:36px">
+    <div class="hl w">⚠︎ <span style="color:#f5f5f7">480 Mb/s</span></div>
+    <div class="dim">Swap the cable</div>
+    <div class="chain"><div><b>40G</b>Mac</div><i></i><div class="bad"><b>480M</b>Cable</div><i></i><div><b>10G</b>Drive</div></div>
+    <div>⏱ 100 GB: 42 min now, 2 min with a better cable</div>
+  </div>
+
+  <div class="edge l" data-demo="1" style="top:54px">
+    <div class="hl g">⚡︎ <span style="color:#f5f5f7"><span id="watts">61</span> W in</span></div>
+    <div class="dim">MagSafe · PD charger</div>
+    <div>↓ 94 W charger</div>
+    <div class="chain"><div><b>94 W</b>Charger</div><i></i><div><b>100 W</b>Cable</div><i></i><div><b id="watts2">61 W</b>Into Mac</div></div>
+  </div>
+
+  <div class="edge r" data-demo="2" style="top:48px">
+    <div class="hl g">⚡︎ <span style="color:#f5f5f7">40 Gb/s</span></div>
+    <div class="dim">Thunderbolt · Desk Dock</div>
+    <div class="chain"><div><b>40G</b>Mac</div><i></i><div><b>40G</b>Cable</div><i></i><div><b>40G</b>Dock</div></div>
+    <div class="row"><b>▤ Desk Dock</b><b>40 Gb/s</b></div>
+    <div class="row in1"><span>Footage</span><span>10 Gb/s</span></div>
+    <div class="row in1 w"><span>Backup · slow</span><span>480 Mb/s</span></div>
+    <div class="row in1"><span>USB hub</span></div>
+    <div class="row in2"><span>Keyboard</span><span>12 Mb/s</span></div>
+    <div class="row in1"><span>Display</span><span>5K · 60 Hz</span></div>
+  </div>
+
+  <div class="edge r" data-demo="3" style="top:70px">
+    <div class="hl g"><svg width="22" height="11" viewBox="0 0 22 11" aria-label="HDMI"><path d="M1 1H21V6L17 10H5L1 6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5 4.5H17" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span style="color:#f5f5f7">4K · 60 Hz</span></div>
+    <div class="dim">HDMI · Studio 4K</div>
+    <div class="chain"><div><b>HDMI</b>Mac</div><i></i><div class="unk"><b>?</b>Can't read</div><i></i><div><b>2160p</b>Screen</div></div>
+    <div>⤢ 3840×2160 &nbsp; ↻ 60 Hz &nbsp; 10-bit</div>
+  </div>
+</div>
+<div class="tabs" role="group" aria-label="Choose an example">
+  <button aria-pressed="true">Slow cable</button><button aria-pressed="false">Charging</button><button aria-pressed="false">Thunderbolt dock</button><button aria-pressed="false">HDMI</button>
+</div>
+
+<section id="features" class="reveal">
+  <h2>Everything it does</h2>
+  <p class="sub">Short answers with icons and little diagrams, not paragraphs.</p>
+  <div class="grid">
+    <div class="card"><span>📍</span><h3>Cards beside the port</h3><p>Plug in and a card slides out next to that port. Hover the edge marker to see it again.</p></div>
+    <div class="card"><span>🔗</span><h3>Bottleneck chain</h3><p>Mac → cable → device, with the weak link outlined in red.</p></div>
+    <div class="card"><span>⏱️</span><h3>Copy time</h3><p>How long 100 GB takes now, and with a better cable.</p></div>
+    <div class="card"><span>⚡</span><h3>Power in and out</h3><p>Watts into the Mac or out to a device. Live on M3 and newer, otherwise the agreed limit.</p></div>
+    <div class="card"><span>📈</span><h3>Power monitor</h3><p>A live chart, the voltages your charger offers, and dips as they happen.</p></div>
+    <div class="card"><span>🧲</span><h3>MagSafe</h3><p>Charger contract, live input and a reference pin drawing.</p></div>
+    <div class="card"><span>🖥️</span><h3>Display check</h3><p>Resolution, refresh, color depth and link bandwidth over USB-C and Thunderbolt.</p></div>
+    <div class="card"><span>📺</span><h3>HDMI</h3><p>The screen's current mode, marked with an HDMI-shaped icon.</p></div>
+    <div class="card"><span>🌳</span><h3>Dock tree</h3><p>See what hangs off a Thunderbolt dock, and which drive is the slow one.</p></div>
+    <div class="card"><span>🩺</span><h3>Cable check</h3><p>Pin map, plug orientation, liquid detection and port health counters.</p></div>
+    <div class="card"><span>🗂️</span><h3>My cables</h3><p>Save a cable with a chip. Track uses, dropouts, peak watts and best speeds, then copy a report.</p></div>
+    <div class="card"><span>💾</span><h3>Drives and SD cards</h3><p>Eject from the card. The built-in SD slot shows its bus speed.</p></div>
+    <div class="card"><span>🪶</span><h3>Quiet when idle</h3><p>It reads when macOS reports a change, and on a timer only while you are looking or a known or saved cable is in.</p></div>
+    <div class="card"><span>🔒</span><h3>No network</h3><p>No accounts, analytics or update checks. Saved cables stay in a file on your Mac.</p></div>
+    <div class="card"><span>🆓</span><h3>No paid tier</h3><p>Every screen is included. MIT licensed.</p></div>
+  </div>
+</section>
+
+<section id="screens" class="reveal">
+  <h2>Look closer</h2>
+  <p class="sub">The detail screens, shown with sample data.</p>
+  <div class="shots">
+    <figure><div><img src="img/link.png" alt="Link screen: the cable is the limit"></div><figcaption>Link: where the bottleneck is</figcaption></figure>
+    <figure><div><img src="img/power.png" alt="Power screen with live chart"></div><figcaption>Power: live watts and charger offers</figcaption></figure>
+    <figure><div><img src="img/display.png" alt="Display screen"></div><figcaption>Display: mode and bandwidth</figcaption></figure>
+    <figure><div><img src="img/cable.png" alt="Cable check screen with pin map"></div><figcaption>Cable check: pins and health</figcaption></figure>
+    <figure><div><img src="img/cables.png" alt="My cables screen"></div><figcaption>My cables: a record for each</figcaption></figure>
+    <figure><div style="aspect-ratio:660/672"><img src="img/panel.png" alt="Menu bar panel listing every port"></div><figcaption>Menu panel: one line per port</figcaption></figure>
+  </div>
+</section>
+
+<section id="install" class="reveal">
+  <h2>Install</h2>
+  <ol class="steps">
+    <li><b>Download</b>Get the zip from the <a href="https://github.com/ekoekode/badnoodle/releases/tag/v0.1-beta">beta release</a>, open it and move BadNoodle to Applications.</li>
+    <li><b>Allow it once</b>The app is not notarized, so macOS blocks the first launch. Open System Settings → Privacy &amp; Security and choose Open Anyway.</li>
+    <li><b>Plug something in</b>Look for 🍜's port icon in the menu bar and the card at the screen edge.</li>
+  </ol>
+  <p class="sub" style="margin:28px 0 8px">Or build it yourself with the Command Line Tools:</p>
+<pre>git clone https://github.com/ekoekode/badnoodle
+cd badnoodle
+./build.sh
+open BadNoodle.app</pre>
+</section>
+
+<section id="limits" class="reveal">
+  <h2>What to know first</h2>
+  <div class="beta"><b>This is an early beta.</b> It has been checked with sample data, not yet across real Macs, cables, docks and screens. Please <a href="https://github.com/ekoekode/badnoodle/issues">report what looks wrong</a>; "Copy diagnostics" in the menu gives the details.</div>
+  <ul class="plain">
+    <li>HDMI cables have no chip a Mac can read. Only the screen's mode is shown.</li>
+    <li>Behind a hub or dock, only the cable between the Mac and the hub can be identified.</li>
+    <li>Drives that connect over Thunderbolt itself may appear without a drive speed or eject button.</li>
+    <li>Cables without a chip cannot be saved, and two identical models look the same.</li>
+    <li>The MagSafe pin picture is a reference drawing, not a measurement.</li>
+    <li>Newer detail screens are in English only.</li>
+  </ul>
+</section>
+
+<footer>
+  <p>Built on <a href="https://github.com/diegobruegger-prog/cablepeek">CablePeek</a> and the engine of <a href="https://github.com/darrylmorley/whatcable">WhatCable</a>, both MIT licensed. Not affiliated with either, or with Apple.</p>
+  <p><a href="https://github.com/ekoekode/badnoodle">GitHub</a> · MIT license</p>
+</footer>
+</div>
+<script>
+document.documentElement.classList.add('js');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cards = [...document.querySelectorAll('.edge')], tabs = [...document.querySelectorAll('.tabs button')];
+let at = 0, timer;
+function show(i){ at = i; cards.forEach((c,n)=>c.classList.toggle('on', n===i)); tabs.forEach((t,n)=>t.setAttribute('aria-pressed', n===i)); }
+function run(){ clearInterval(timer); if(!still) timer = setInterval(()=>show((at+1)%cards.length), 4200); }
+tabs.forEach((t,n)=>t.onclick=()=>{ show(n); clearInterval(timer); });
+setTimeout(()=>{ show(0); run(); }, 400);
+if(!still) setInterval(()=>{ const w = 58 + Math.round(Math.random()*6); document.getElementById('watts').textContent = w; document.getElementById('watts2').textContent = w + ' W'; }, 900);
+const io = new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('seen'); io.unobserve(e.target); } }), {threshold:0.05});
+document.querySelectorAll('.reveal').forEach(s=>io.observe(s));
+</script>
+</body>
+</html>

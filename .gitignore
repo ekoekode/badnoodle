@@ -1,11 +1,14 @@
 /*
 !/.gitignore
 !/Sources/
+!/Vendor/
+!/scripts/
+!/Package.swift
 !/build.sh
 !/AppIcon.icns
 !/README.md
 !/LICENSE
 !/docs/
-!/CONTRIBUTING.md
-!/SECURITY.md
-!/.github/
+/docs/plans/
+.DS_Store
+!/docs/.nojekyll

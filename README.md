@@ -1,61 +1,74 @@
-# CablePeek
+# 🍜 BadNoodle
 
-A small Mac app that shows the USB-C link speed, or the charging power, at the screen edge next to the port when you plug something in. It stays for four seconds. Hover at that edge to see it again or eject the drive.
+Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-C and MagSafe cable is really doing, plus what the HDMI port is showing.
 
-![Animation: a slow cable shows 480 Mb/s, a fast one 10 Gb/s, a charger 96 W, then the drive is ejected from the card](docs/cablepeek.gif)
+**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.1-beta)**
 
-*Illustration, not a screen recording. The texts are the ones the app shows.*
+> Early beta: checked with sample data, not yet across real hardware. The app is not notarized, so on first launch open
+> System Settings → Privacy & Security and choose Open Anyway.
 
-Download: https://cablepeek.pages.dev or the [latest release](../../releases/latest).
+## What you get
 
-Or with Homebrew:
+| | |
+|---|---|
+| Edge card | Speed and power at the screen edge next to the port. Hover for the Mac → cable → device chain. |
+| Thunderbolt | Hover shows the dock and what hangs off it as a tree. |
+| HDMI | The screen's mode, marked with an HDMI-shaped icon. |
+| Menu panel | One line per port. Right-click for the menu. |
+| Link | Where the bottleneck is, and what a better cable would save. |
+| Power | Live watts, voltages the charger offers, dips. |
+| Display | Resolution, refresh and link bandwidth. |
+| Cable check | Pin map, plug side, liquid, port health. |
+| My cables | A record for each cable you save. |
 
-```sh
-brew install --cask diegobruegger-prog/tap/cablepeek
-```
+## How it reads
 
-## Good to know
-
-- Apple Silicon, macOS 14 or later. Liquid Glass on macOS 26, frosted glass before that.
-- **Not signed and not notarized.** The build has only an ad hoc signature, so macOS warns you on first launch. You can build it yourself instead.
-- Tested on a MacBook Pro with M2 Pro. Users report it working on a Mac mini with M4 Pro and a MacBook Pro with M6. Reports are welcome.
-- SD card slot (since 0.5): shows the speed of the card's bus mode, for example 100 MB/s for UHS-I SDR104, with a card icon instead of the bolt. That is the limit of the slot connection, a slow card can be slower.
-- Thunderbolt (since 0.5): shows the negotiated link speed, for example 40 Gb/s, when macOS reports it. Confirmed with a ThinkPad Thunderbolt 3 Dock (fix by [@odeemi](https://github.com/odeemi) in 0.8). If it only says "Thunderbolt", the value could not be read.
-- Hubs and docks (since 0.8): hover the card to see every device behind it with its own speed. A device is never shown faster than the hub link in front of it.
-- Charging (since 0.8): if the cable's chip allows less power than the charger offers, the card says the cable limits it, for example to 60 W.
-- Edge markers (since 0.6, on by default since 0.7): a small glass mark stays at the screen edge next to every port in use, so you know where to hover. Turn them off with "Show edge markers" in the menu.
-- USB-A ports are not shown. On desktop Macs the card appears at the edge of the main screen.
-- Link speed depends on cable, plug and device. If the cable has a readable chip, CablePeek uses it. If it cannot tell what is slow, it says so.
-- Copy times are best-case estimates from the link speed, not measurements.
-- It reads port information, drive names and the pointer position. It does not open your files.
-- **Automatic updates are on by default.** Once a day, and shortly after launch, it asks GitHub for a newer release and installs it. Updates must carry an Ed25519 signature made with a key that is not on GitHub. Nothing about your Mac is sent, GitHub sees the request like any other. Turn it off in the menu. There is no other network use.
-- It ejects only when you click the button and never forces an eject.
+One reader (the WhatCable engine, plus port position, drive names and the SD slot). It runs when macOS reports a change, every
+second while something is on screen or a cable has just been plugged in, and every 5 seconds while a known or saved cable is
+connected. Otherwise it does not run.
 
 ## Build
 
-Needs the Xcode command line tools with a macOS 26 SDK. With the macOS 27.2 SDK from the command line tools, `@State` does not compile (the SwiftUI macro plugin ships only with full Xcode).
+Apple Silicon, macOS 14 or later, command line tools with the macOS 26 SDK.
 
-```sh
+```bash
 ./build.sh
-open CablePeek.app
 ```
 
-For bug reports, choose **Copy diagnostics** in the menu (since 0.9) and paste the text into an issue. It lists your ports, devices, Mac model and macOS version, including drive names but no serial numbers. `CablePeek.app/Contents/MacOS/CablePeek --dump` prints the same.
+```bash
+open BadNoodle.app
+```
 
-## How it works
+Try the screens without hardware:
 
-Everything comes from the IORegistry: the port position (`port-location`), the USB link speed (`UsbLinkSpeed`), the cable's e-marker data, the SD card mode (`AppleSDXCSlot`) and the Thunderbolt lane speed (`IOThunderboltPort`). Ejecting uses DiskArbitration. Charging power comes from `IOPortFeaturePowerSource`, contributed by [@MohammadAG](https://github.com/MohammadAG).
+```bash
+BadNoodle.app/Contents/MacOS/BadNoodle --demo-data --demo
+```
 
-## Contributing
+## Limits
 
-Bug reports and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
+- Live watts per port need an M3 or newer chip. Otherwise the agreed limit is shown, marked "up to".
+- Live watts into the Mac are shown only when one charger is connected.
+- Two identical cable models cannot be told apart. Cables without a chip cannot be saved.
+- The MagSafe pin picture is a reference drawing, not a measurement.
+- Behind a hub or dock, only the cable between the Mac and the hub can be identified. Devices show their own link speed.
+- HDMI cables have no chip the Mac can read; only the screen mode is shown.
+- Drives that connect over Thunderbolt itself (not USB) may appear without a drive speed or eject button.
+- In a daisy chain, USB devices are listed under the first Thunderbolt box.
+- Display checks cover DisplayPort over USB-C and Thunderbolt.
+- New screens are English only.
+- No automatic updates. No network use.
+- Not signed with a Developer ID or notarized yet.
 
-For deeper cable and power diagnostics, use [WhatCable](https://github.com/darrylmorley/whatcable).
+## Test on a real Mac
 
-## 中文
+1. Run `BadNoodle.app/Contents/MacOS/BadNoodle --compare` with things plugged in. It prints the old scanner and the new reader.
+2. Plug in: a charger (USB-C and MagSafe), a slow and a fast cable with a drive, a dock, a display.
+3. Check each speed and wattage against what you know about the hardware.
+4. Save a cable, unplug it, plug it in again.
 
-CablePeek 是一款免费开源的 Mac 菜单栏应用（Apple Silicon，macOS 14+）。插入 USB-C 线缆、硬盘或充电器后，它会在屏幕边缘、紧挨着对应接口的位置显示实际协商的速度（例如 480 Mb/s 或 10 Gb/s）或充电功率，一眼看出哪根线只是 USB 2。下载：[Releases](https://github.com/diegobruegger-prog/cablepeek/releases/latest)，或 `brew install --cask diegobruegger-prog/tap/cablepeek`。
+## Credits
 
-Built with help from Claude. MIT license. Not affiliated with Apple.
-
-CablePeek is free. If it helps, you can [buy me a coffee](https://buymeacoffee.com/diegoespresso).
+Built on [CablePeek](https://github.com/diegobruegger-prog/cablepeek) (MIT, © 2026 diegobruegger-prog) and the engine of
+[WhatCable](https://github.com/darrylmorley/whatcable) (MIT, © 2026 Darryl Morley), vendored in `Vendor/WhatCable/` at commit
+`dd253886`, unchanged. No WhatCable Pro code is included. Not affiliated with either project or with Apple.

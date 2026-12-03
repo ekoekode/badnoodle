@@ -1,0 +1,130 @@
+import SwiftUI
+
+extension Health {
+    var color: Color { self == .good ? .green : self == .warn ? .orange : self == .bad ? .red : .secondary }
+    var symbol: String { self == .good ? "checkmark.circle" : self == .warn ? "exclamationmark.triangle" : self == .bad ? "xmark.octagon" : "circle.dashed" }
+}
+
+/// The HDMI plug outline: wide, with the two lower corners cut. Drawn in code, no image.
+struct HDMIShape: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let cx = r.width * 0.2, cy = r.height * 0.4
+        p.addLines([CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY - cy),
+                    CGPoint(x: r.maxX - cx, y: r.maxY), CGPoint(x: r.minX + cx, y: r.maxY), CGPoint(x: r.minX, y: r.maxY - cy)])
+        p.closeSubpath()
+        return p
+    }
+}
+struct HDMIMark: View {
+    var width: CGFloat = 20
+    var body: some View {
+        ZStack {
+            HDMIShape().stroke(style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+            Capsule().frame(width: width * 0.55, height: 1.5).offset(y: -width * 0.04)
+        }
+        .frame(width: width, height: width / 2)
+        .accessibilityLabel("HDMI")
+    }
+}
+
+/// Even outline on all sides, used for every grouped block.
+struct Boxed: ViewModifier {
+    var color: Color = .primary.opacity(0.12)
+    var width: CGFloat = 1
+    func body(content: Content) -> some View { content.overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color, lineWidth: width)) }
+}
+
+struct Chain: View {
+    let links: [ChainLink]
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(links.enumerated()), id: \.element.id) { i, l in
+                if i > 0 { Rectangle().fill(.primary.opacity(0.2)).frame(width: 8, height: 2) }
+                VStack(spacing: 2) {
+                    Image(systemName: l.icon).font(.system(size: 12)).frame(height: 15)
+                    Text(l.value).font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    Text(l.label).font(.system(size: 10)).foregroundStyle(l.weak ? Color.red : .secondary).lineLimit(1)
+                }
+                .foregroundStyle(l.weak ? Color.red : .primary)
+                .frame(maxWidth: .infinity).padding(.vertical, 6)
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(l.weak ? Color.red : .primary.opacity(l.unknown ? 0.35 : 0.14),
+                                                                      style: StrokeStyle(lineWidth: l.weak ? 2 : 1, dash: l.unknown ? [3, 3] : [])))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(l.label) \(l.value)\(l.weak ? ", the limit" : "")")
+            }
+        }
+    }
+}
+
+struct VerdictBanner: View {
+    let v: Verdict
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: v.health.symbol).font(.system(size: 22)).foregroundStyle(v.health.color)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(v.title).font(.system(size: 15, weight: .semibold))
+                if !v.sub.isEmpty { Text(v.sub).font(.system(size: 12)).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10).modifier(Boxed(color: v.health.color.opacity(0.7)))
+    }
+}
+
+struct Tile: View {
+    let icon: String, label: String, value: String
+    var health = Health.idle
+    var body: some View {
+        VStack(spacing: 2) {
+            Image(systemName: icon).font(.system(size: 12)).frame(height: 15)
+            Text(value).font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(health == .idle ? Color.primary : health.color)
+            Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 9).fill(.primary.opacity(0.06)))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct Row: View {
+    let icon: String, title: String
+    var sub = ""
+    var value = ""
+    var health = Health.idle
+    var body: some View {
+        HStack(spacing: 9) {
+            Group { if icon == "hdmi" { HDMIMark(width: 18) } else { Image(systemName: icon).font(.system(size: 13)) } }
+                .frame(width: 18).foregroundStyle(health.color)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                if !sub.isEmpty { Text(sub).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 8)
+            Text(value).font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(health == .idle ? Color.primary : health.color)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8).contentShape(Rectangle()).modifier(Boxed())
+    }
+}
+
+struct SectionLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4) }
+}
+
+/// ↓ power into the Mac, ↑ power out to a device. Both when a dock does both.
+struct PowerLine: View {
+    let r: PortReport
+    var body: some View {
+        HStack(spacing: 8) {
+            if let p = r.powerIn { part("arrow.down", (p.live ? "" : "up to ") + Fmt.watts(p.watts) + " in") }
+            if let p = r.powerOut { part("arrow.up", (p.live ? "" : "up to ") + Fmt.watts(p.watts) + " to device") }
+        }
+        .font(.system(size: 11, weight: .semibold)).monospacedDigit()
+    }
+    func part(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 3) { Image(systemName: icon).font(.system(size: 9, weight: .bold)); Text(text) }
+    }
+}
