@@ -2,7 +2,7 @@
 
 Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-C and MagSafe cable is really doing, plus what the HDMI port is showing.
 
-**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.5.10-beta)**
+**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.5.11-beta)**
 
 > Early beta: port reading checked on one MacBook Pro; much else only with sample data. The app is not notarized, so on first launch open
 > System Settings → Privacy & Security and choose Open Anyway.
@@ -25,8 +25,7 @@ Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-
 | Power | Live watts, voltages the charger offers, dips. |
 | Display | Resolution, refresh and link bandwidth. |
 | Cable details | Type, speed and power rating, certification, known brands, chip warnings, why a chip was not read, and the charger's name. |
-| Cable check | Pin map, plug side, liquid, port health. |
-| My cables | For each cable with a chip: best link speed, copy speed and power (session, 30 days, lifetime), plus a connection log. |
+| Cables | Pin map, plug side, liquid and port health for what is plugged in, and a record for every cable with a chip: best link speed, copy speed and power (session, 30 days, lifetime), plus a connection log. |
 
 ## How it reads
 
@@ -74,7 +73,7 @@ BadNoodle.app/Contents/MacOS/BadNoodle --demo-data --demo
 1. Run `BadNoodle.app/Contents/MacOS/BadNoodle --dump` with things plugged in. It prints what the app reads on each port.
 2. Plug in: a charger (USB-C and MagSafe), a slow and a fast cable with a drive, a dock, a display.
 3. Check each speed and wattage against what you know about the hardware.
-4. Plug in a cable with a chip, then unplug and replug it twice quickly: it should appear under My cables and be flagged.
+4. Plug in a cable with a chip, then unplug and replug it twice quickly: it should appear on the Cables tab and be flagged.
 
 ## Credits
 

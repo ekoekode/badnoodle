@@ -3,7 +3,7 @@ import Charts
 import AppKit
 
 enum Screen: String, CaseIterable, Identifiable {
-    case link = "Link", power = "Power", display = "Display", device = "Devices", cable = "Cable check", cables = "My cables", sd = "SD card", settings = "Settings"
+    case link = "Link", power = "Power", display = "Display", device = "Devices", cable = "Cables", sd = "SD card", settings = "Settings"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -12,8 +12,7 @@ enum Screen: String, CaseIterable, Identifiable {
         case .device: return "externaldrive.connected.to.line.below"
         case .sd: return "sdcard"
         case .display: return "display"
-        case .cable: return "stethoscope"
-        case .cables: return "cable.connector"
+        case .cable: return "cable.connector"
         case .settings: return "gearshape"
         }
     }
@@ -22,6 +21,7 @@ enum Screen: String, CaseIterable, Identifiable {
 @MainActor final class Route: ObservableObject {
     @Published var screen = Screen.link
     @Published var port: Int?
+    @Published var saved: String?        // an unplugged cable picked on the Cables page
     /// Told how tall the screen would like to be, so the window can follow.
     var fit: (CGFloat) -> Void = { _ in }
 }
@@ -40,6 +40,33 @@ struct DetailView: View {
     var active: [PortReport] { store.reports.filter(\.active) }
     var current: PortReport? { active.first { $0.id == route.port } ?? active.first }
 
+    /// Saved cables that are not plugged in right now.
+    var history: [SavedCable] { store.cables.filter { c in !active.contains { $0.cable?.key == c.id } } }
+    /// The unplugged cable on show: the one picked, or the latest when nothing is plugged in.
+    var shownSaved: SavedCable? { history.first { $0.id == route.saved } ?? (active.isEmpty ? history.first : nil) }
+    private func title(_ r: PortReport) -> String {
+        guard let c = r.cable else { return r.place + " · no chip" }
+        return r.place + " · " + (store.cables.first { $0.id == c.key }?.name ?? c.maker)
+    }
+    /// Plugged-in cables by port first, then every cable seen before.
+    @ViewBuilder private var cablePicker: some View {
+        if !active.isEmpty || !history.isEmpty {
+            Picker("Cable", selection: Binding(
+                get: { shownSaved.map { "c:" + $0.id } ?? "p:\(current?.id ?? 0)" },
+                set: { v in
+                    if v.hasPrefix("p:") { route.port = Int(v.dropFirst(2)); route.saved = nil } else { route.saved = String(v.dropFirst(2)) }
+                })) {
+                ForEach(active) { Text(title($0)).tag("p:\($0.id)") }
+                if !history.isEmpty {
+                    Divider()
+                    Section("Not plugged in") {
+                        ForEach(history) { Text("\($0.name) · \($0.lastSeen.formatted(.dateTime.day().month()))").tag("c:" + $0.id) }
+                    }
+                }
+            }.labelsHidden().frame(maxWidth: 250, alignment: .trailing)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 10) {
             VStack(spacing: 10) {
@@ -49,7 +76,8 @@ struct DetailView: View {
             HStack {
                 Text(route.screen.rawValue).font(.system(size: 17, weight: .bold))
                 Spacer()
-                if ![.cables, .sd, .settings].contains(route.screen) && !active.isEmpty {
+                if route.screen == .cable { cablePicker }
+                else if ![.sd, .settings].contains(route.screen) && !active.isEmpty {
                     Picker("Port", selection: Binding(get: { current?.id ?? 0 }, set: { route.port = $0 })) {
                         ForEach(active) { Text($0.place).tag($0.id) }
                     }.labelsHidden().fixedSize()
@@ -58,7 +86,7 @@ struct DetailView: View {
             }.padding(.horizontal, 14).tall("head")
             ScrollView {
                 VStack(spacing: 8) {
-                    if route.screen == .cables { CablesScreen(store: store) }
+                    if route.screen == .cable { CablesPage(store: store, port: shownSaved == nil ? current : nil, saved: shownSaved) }
                     else if route.screen == .settings { SettingsScreen() }
                     else if route.screen == .sd { SDScreen(store: store) }
                     else if let r = current {
@@ -67,7 +95,7 @@ struct DetailView: View {
                         case .power: PowerScreen(r: r, store: store)
                         case .display: DisplayScreen(r: r)
                         case .device: DeviceScreen(r: r)
-                        default: CableScreen(r: r)
+                        default: EmptyView()
                         }
                     } else { Empty(icon: "powerplug", text: "Nothing plugged in") }
                 }.padding(.horizontal, 14).padding(.bottom, 8).tall("body")
@@ -401,12 +429,20 @@ struct PinMap: View {
     }
 }
 
-struct CablesScreen: View {
+/// One cable at a time: its record, and the live check while it is plugged in.
+struct CablesPage: View {
     @ObservedObject var store: Store
+    let port: PortReport?, saved: SavedCable?
     var body: some View {
-        if store.cables.isEmpty { Empty(icon: "cable.connector", text: "No cables with a chip seen yet") }
-        ForEach(store.cables) { CableCard(c: $0, store: store) }
-        if !store.cables.isEmpty { Text("Identical models share one record").font(.system(size: 11)).foregroundStyle(.secondary) }
+        if let c = saved {
+            CableCard(c: c, store: store).id(c.id)
+        } else if let r = port {
+            if let c = store.cables.first(where: { $0.id == r.cable?.key }) { CableCard(c: c, store: store).id(c.id) }
+            CableScreen(r: r)
+        } else { Empty(icon: "cable.connector", text: "No cables seen yet") }
+        if saved != nil || port?.cable != nil {
+            Text("Identical models share one record").font(.system(size: 11)).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -483,7 +519,7 @@ struct PanelView: View {
             if store.reports.isEmpty { Empty(icon: "questionmark.circle", text: "No USB-C ports found").padding(.bottom, 40) }
             HStack(spacing: 6) {
                 button("Power", "bolt.fill") { open(.power, nil) }
-                button("Cables", "cable.connector") { open(.cables, nil) }
+                button("Cables", "cable.connector") { open(.cable, nil) }
                 button("Settings", "gearshape") { open(.settings, nil) }
             }.padding(.top, 4)
         }

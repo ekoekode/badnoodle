@@ -512,7 +512,7 @@ struct Glass: ViewModifier {
     }
     func openDetail(_ screen: Screen, _ port: Int?) {
         popover.performClose(nil)
-        route.screen = screen; if let port { route.port = port }
+        route.screen = screen; if let port { route.port = port; route.saved = nil }
         if window == nil {
             let host = NSHostingController(rootView: DetailView(store: store, route: route))
             host.sizingOptions = []     // the height is set by fit(height:), not by SwiftUI
