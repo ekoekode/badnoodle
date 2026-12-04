@@ -2,7 +2,7 @@
 
 Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-C and MagSafe cable is really doing, plus what the HDMI port is showing.
 
-**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.5.4-beta)**
+**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.5.5-beta)**
 
 > Early beta: port reading checked on one MacBook Pro; much else only with sample data. The app is not notarized, so on first launch open
 > System Settings → Privacy & Security and choose Open Anyway.

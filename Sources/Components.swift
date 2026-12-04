@@ -35,6 +35,34 @@ struct Boxed: ViewModifier {
     func body(content: Content) -> some View { content.overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color, lineWidth: width)) }
 }
 
+/// Everything clickable lights up under the pointer and dips when pressed.
+struct Tap: ButtonStyle {
+    var radius: CGFloat = 8
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, radius: radius) }
+    private struct Face: View {
+        let configuration: ButtonStyle.Configuration
+        let radius: CGFloat
+        @State private var over = false
+        @Environment(\.isEnabled) private var enabled
+        var body: some View {
+            let down = configuration.isPressed
+            configuration.label
+                .contentShape(Rectangle())
+                .background(RoundedRectangle(cornerRadius: radius).fill(Color.accentColor.opacity(!enabled ? 0 : down ? 0.32 : over ? 0.16 : 0)))
+                .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.accentColor.opacity(enabled && over ? 0.7 : 0)))
+                .scaleEffect(down ? 0.95 : 1)
+                .animation(.easeOut(duration: 0.12), value: down)
+                .animation(.easeOut(duration: 0.12), value: over)
+                .onHover { over = $0 }
+        }
+    }
+}
+extension View {
+    @ViewBuilder func tappable(radius: CGFloat = 8, _ action: (() -> Void)?) -> some View {
+        if let action { Button(action: action) { self }.buttonStyle(Tap(radius: radius)) } else { self }
+    }
+}
+
 struct Chain: View {
     let links: [ChainLink]
     var tap: ((ChainLink) -> Void)?
@@ -58,8 +86,7 @@ struct Chain: View {
                 .frame(maxWidth: .infinity).padding(.vertical, 6)
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(l.weak ? Color.red : .primary.opacity(l.unknown ? 0.35 : 0.14),
                                                                       style: StrokeStyle(lineWidth: l.weak ? 2 : 1, dash: l.unknown ? [3, 3] : [])))
-                .contentShape(Rectangle()).onTapGesture { tap?(l) }
-                .accessibilityAddTraits(tap == nil ? [] : .isButton)
+                .tappable(radius: 10, tap.map { t in { t(l) } })
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(l.label) \(l.value)\(l.caps.map { ($0.charge ? ", charges" : "") + ($0.data ? ", carries data" : "") } ?? "")\(l.weak ? ", the limit" : "")")
             }

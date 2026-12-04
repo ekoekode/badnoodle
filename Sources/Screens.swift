@@ -359,7 +359,7 @@ struct PanelView: View {
                 Button { open(r.display != nil ? .display : r.powerIn != nil ? .power : .link, r.id) } label: {
                     Row(icon: r.active ? r.icon : "circle.dashed", title: r.place, sub: r.active ? r.subtitle : "",
                         value: r.active ? r.headline : "Empty", health: r.health)
-                }.buttonStyle(.plain).disabled(!r.active)
+                }.buttonStyle(Tap(radius: 10)).disabled(!r.active)
             }
             if store.reports.isEmpty { Empty(icon: "questionmark.circle", text: "No USB-C ports found").padding(.bottom, 40) }
             HStack(spacing: 6) {

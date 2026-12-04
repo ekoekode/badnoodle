@@ -10,6 +10,7 @@ struct Card: View {
     var resized: () -> Void = {}
     var startOpen = false       // for --snapshots
     @State private var expanded = false
+    @State private var over = false
     @State private var state = ""   // "", busy, ok, fail
     func eject() {
         state = "busy"; Eject.busy += 1
@@ -47,13 +48,13 @@ struct Card: View {
                 Text(!settled && r.health == .idle ? L("Erkenne …", "Detecting …") : liveIn.map { Fmt.watts($0) + " in" } ?? r.headline)
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
             }
-            .contentShape(Rectangle()).onTapGesture { details(main) }
+            .tappable { details(main) }
             if settled || r.health != .idle {
                 // "Thunderbolt" and the dock's name get a line each; long names wrap.
                 let text = (line ?? r.subtitle).replacingOccurrences(of: "Thunderbolt · ", with: "Thunderbolt\n")
                 Text(text).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .frame(width: text.split(separator: "\n").contains { $0.count > 38 } ? 260 : nil, alignment: .leading)
-                    .contentShape(Rectangle()).onTapGesture { details(main) }
+                    .tappable { details(main) }
                 if liveIn != nil, let w = r.contractW {
                     Label("\(w) W charger", systemImage: "arrow.down").font(.system(size: 11, weight: .semibold)).labelStyle(.titleAndIcon)
                 } else { PowerLine(r: r) }
@@ -61,7 +62,7 @@ struct Card: View {
             if let n = r.chipNote, n.reading {
                 Label(n.text, systemImage: n.icon).font(.system(size: 11)).foregroundStyle(.secondary)
             }
-            if r.facts?.warnings.isEmpty == false { WarningChip(text: L("Auffälliger Kabelchip", "Odd cable chip")).onTapGesture { details(.cable) } }
+            if r.facts?.warnings.isEmpty == false { WarningChip(text: L("Auffälliger Kabelchip", "Odd cable chip")).tappable { details(.cable) } }
             if interactive {
                 VStack(alignment: .leading, spacing: 8) {
                     if links.count > 1 { Chain(links: links) { details(screen($0)) } }
@@ -79,8 +80,8 @@ struct Card: View {
                                 Image(systemName: expanded ? "chevron.down" : "chevron.right").frame(width: 14)
                                 Text(listed == 1 ? L("1 Gerät", "1 device") : L("\(listed) Geräte", "\(listed) devices"))
                                 Spacer(minLength: 0)
-                            }.font(.system(size: 11, weight: .semibold)).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+                            }.font(.system(size: 11, weight: .semibold)).padding(.vertical, 3)
+                        }.buttonStyle(Tap(radius: 6))
                         if expanded {
                             if max(r.tree.count, r.tree.isEmpty ? r.devices.count : 0) > 8 {
                                 ScrollView { rows.padding(.trailing, 12) }.frame(height: 160).scrollIndicators(.visible)
@@ -108,6 +109,10 @@ struct Card: View {
         }
         .padding(.horizontal, 15).padding(.vertical, 10)
         .modifier(Glass())
+        // The card under the pointer gets an even outline all round.
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.accentColor.opacity(over ? 0.9 : 0), lineWidth: 1.5))
+        .animation(.easeOut(duration: 0.15), value: over)
+        .onHover { over = interactive && $0 }
         .onAppear { if startOpen { expanded = true } }
         .fixedSize()
         .padding(14)
@@ -135,19 +140,20 @@ extension Card {
             if let icon { Image(systemName: icon).frame(width: 14) }
             Text(name).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             Text(value).monospacedDigit().fixedSize()
-        }.contentShape(Rectangle()).onTapGesture { details(screen) }
+        }.padding(.vertical, 2).tappable(radius: 6) { details(screen) }
     }
 }
 
 /// Small glass indicator on the edge: shows where you can hover. Clicks pass through.
 struct Hint: View {
-    var hdmi = false, left = true, magsafe = false
+    var hdmi = false, left = true, magsafe = false, on = false
+    private var fill: AnyShapeStyle { on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.regularMaterial) }
     var body: some View {
         if hdmi {
             // The plug outline upright, its cut corners pointing away from the edge.
             let shape = HDMIShape().rotation(.degrees(left ? -90 : 90))
             shape.size(width: 40, height: 9).offset(x: -15.5, y: 15.5)
-                .fill(.regularMaterial)
+                .fill(fill)
                 .overlay(shape.size(width: 40, height: 9).offset(x: -15.5, y: 15.5).stroke(.primary.opacity(0.55), lineWidth: 1))
                 .frame(width: 9, height: 40)
                 .shadow(color: .black.opacity(0.25), radius: 1.5)
@@ -157,7 +163,7 @@ struct Hint: View {
     }
     /// Fatter than the USB-C capsule, with the connector's five contacts as dots.
     var pins: some View {
-        Capsule().fill(.regularMaterial)
+        Capsule().fill(fill)
             .overlay(VStack(spacing: 3) { ForEach(0..<5, id: \.self) { _ in Circle().fill(.primary.opacity(0.75)).frame(width: 4.5, height: 4.5) } })
             .overlay(Capsule().strokeBorder(.primary.opacity(0.45), lineWidth: 1))
             .shadow(color: .black.opacity(0.25), radius: 1.5)
@@ -172,6 +178,7 @@ struct Hint: View {
         // Outlined in light and dark so it stays visible on any background.
         .overlay(Capsule().strokeBorder(.white.opacity(0.45), lineWidth: 0.5).padding(0.5))
         .overlay(Capsule().strokeBorder(.black.opacity(0.22), lineWidth: 0.5))
+        .overlay(Capsule().fill(Color.accentColor.opacity(on ? 1 : 0)))
         .shadow(color: .black.opacity(0.25), radius: 1.5)
         .frame(width: 6, height: 40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -205,6 +212,7 @@ struct Glass: ViewModifier {
         }
     }
     private var panels: [Int: NSPanel] = [:]
+    private var hintPorts: [PortReport] = []
     private var timers: [Int: Timer] = [:]
     private var hints: [Int: NSPanel] = [:]
     static var hintsOn: Bool {
@@ -213,8 +221,9 @@ struct Glass: ViewModifier {
     }
     /// Hint for each occupied port when its card is not open.
     func syncHints(_ ports: [PortReport]) {
+        hintPorts = ports
         var want: Set<Int> = []
-        for p in ports where !Self.desktop && Self.hintsOn && p.active && panels[p.id] == nil {
+        for p in ports where !Self.desktop && Self.hintsOn && p.active {
             guard Self.frame(p) != nil, let s = Self.screen() else { continue }
             want.insert(p.id)
             let r = NSRect(x: Self.left(p) ? s.frame.minX : s.frame.maxX - 14, y: Self.center(p) - 26, width: 14, height: 52)
@@ -226,6 +235,10 @@ struct Glass: ViewModifier {
                 w.contentView = NSHostingView(rootView: Hint(hdmi: p.hdmi, left: Self.left(p), magsafe: p.magsafe))
                 hints[p.id] = w; return w
             }()
+            // The port whose card is open stays marked, highlighted.
+            if let host = w.contentView as? NSHostingView<Hint>, host.rootView.on != (panels[p.id] != nil) {
+                host.rootView = Hint(hdmi: p.hdmi, left: Self.left(p), magsafe: p.magsafe, on: panels[p.id] != nil)
+            }
             if w.frame != r { w.setFrame(r, display: true) }
             w.orderFrontRegardless()
         }
@@ -323,6 +336,7 @@ struct Glass: ViewModifier {
             w.animator().alphaValue = 1
             if !Self.desktop { w.animator().setFrame(NSRect(origin: end, size: size), display: true) }
         }
+        syncHints(hintPorts)
         timers[p.id]?.invalidate()
         let n = p.id
         timers[n] = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { _ in
@@ -352,6 +366,7 @@ struct Glass: ViewModifier {
         timers[n]?.invalidate()
         guard let w = panels.removeValue(forKey: n) else { return }
         stack()
+        syncHints(hintPorts)
         NSAnimationContext.runAnimationGroup({ c in c.duration = 0.35; w.animator().alphaValue = 0 },
                                              completionHandler: { MainActor.assumeIsolated { w.orderOut(nil) } })
     }
