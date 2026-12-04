@@ -140,15 +140,6 @@ extension Card {
     }
 }
 
-struct SDOutline: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.addLines([CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY),
-                    CGPoint(x: r.minX + r.width * 0.5, y: r.maxY), CGPoint(x: r.minX, y: r.maxY - r.width * 0.5)])
-        p.closeSubpath()
-        return p
-    }
-}
 /// Small glass indicator on the edge: shows where you can hover. Clicks pass through.
 struct Hint: View {
     var hdmi = false, left = true, magsafe = false, sd = false, on = false
@@ -176,16 +167,17 @@ struct Hint: View {
             .frame(width: 11, height: 46)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    /// An SD card seen edge on: one corner cut, six contacts for teeth.
+    /// The SD card's contacts: seven separate bars, each outlined.
     var card: some View {
-        SDOutline().fill(fill)
-            .overlay(SDOutline().stroke(.primary.opacity(0.55), lineWidth: 1))
-            .overlay(VStack(spacing: 2) { ForEach(0..<6, id: \.self) { _ in Rectangle().fill(.primary.opacity(0.8)).frame(width: 5, height: 3.5) } }
-                .offset(x: left ? -1.5 : 1.5, y: -1))
-            .frame(width: 11, height: 44)
-            .scaleEffect(x: left ? -1 : 1, y: 1)    // the cut corner faces away from the edge
-            .shadow(color: .black.opacity(0.25), radius: 1.5)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        VStack(spacing: 1.5) {
+            ForEach(0..<7, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: 2).fill(fill)
+                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(.primary.opacity(0.65), lineWidth: 1))
+                    .frame(width: 11, height: 5)
+            }
+        }
+        .shadow(color: .black.opacity(0.25), radius: 1.5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     var capsule: some View {
         Group {
