@@ -83,7 +83,7 @@ struct SavedCable: Codable, Identifiable {
         var point: TrafficPoint?
         if let d = r.demoRate { point = TrafficPoint(time: now, read: d.read, write: d.write) }
         // Two readings close together make a speed; after a long pause the average would say little.
-        else if gap > 0.3, gap < 15 {
+        else if gap > 0.3, gap < 65 {
             let keys = r.trafficKeys.filter { new[$0] != nil && counters.all[$0] != nil }
             if !keys.isEmpty {
                 var p = TrafficPoint(time: now, read: 0, write: 0)
@@ -97,6 +97,10 @@ struct SavedCable: Codable, Identifiable {
         }
         guard let point else { return }
         traffic[r.id] = ((traffic[r.id] ?? []) + [point]).filter { now.timeIntervalSince($0.time) <= 120 }
+    }
+    /// Data is moving: worth looking every second so the real peak is caught.
+    func busy(_ now: Date = Date()) -> Bool {
+        traffic.values.contains { t in t.last.map { now.timeIntervalSince($0.time) < 15 && max($0.read, $0.write) > 5 } ?? false }
     }
     private func sample(_ r: PortReport, _ now: Date) {
         let old = reports.first { $0.id == r.id }
@@ -165,7 +169,7 @@ struct SavedCable: Codable, Identifiable {
         if let d = days.indices.last, Calendar.current.isDate(days[d].date, inSameDayAs: now) { days[d].peaks.take(seen) }
         else { days.append(Day(date: now, peaks: seen)) }
         // Saved when a link or power record improves; copy speed alone waits for the minute tick.
-        let better = life.link != c.lifetime.link || life.watts != c.lifetime.watts
+        let better = life.link != c.lifetime.link || life.watts != c.lifetime.watts || life.copy > c.lifetime.copy * 1.1
         c.best = life; c.days = days
         let changed = better || c.peakW != cables[i].peakW || c.rating != cables[i].rating || c.speeds != cables[i].speeds
         if changed || now.timeIntervalSince(c.lastSeen) > 60 { c.lastSeen = now; cables[i] = c; save() }
@@ -203,9 +207,9 @@ struct SavedCable: Codable, Identifiable {
         First seen: \(f.string(from: c.firstSeen))
         Last seen: \(f.string(from: c.lastSeen))
         Uses: \(c.uses)  Dropouts: \(c.drops)  Peak power: \(c.peakW) W
-        Lifetime: link \(c.lifetime.link) Gb/s, copy \(Int(c.lifetime.copy)) MB/s, power \(c.lifetime.watts) W
-        Last 30 days: link \(c.month().link) Gb/s, copy \(Int(c.month().copy)) MB/s, power \(c.month().watts) W
-        Best speed per use (Gb/s): \(c.speeds.map { String($0) }.joined(separator: ", "))
+        Lifetime: data \(Int(c.lifetime.copy)) MB/s, power \(c.lifetime.watts) W (best link negotiated \(c.lifetime.link) Gb/s)
+        Last 30 days: data \(Int(c.month().copy)) MB/s, power \(c.month().watts) W
+        Negotiated link per use (Gb/s): \(c.speeds.map { String($0) }.joined(separator: ", "))
         """
     }
     private func save() {

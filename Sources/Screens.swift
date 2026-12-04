@@ -3,7 +3,7 @@ import Charts
 import AppKit
 
 enum Screen: String, CaseIterable, Identifiable {
-    case link = "Link", power = "Power", display = "Display", device = "Devices", cable = "Cables", sd = "SD card", settings = "Settings"
+    case link = "Link", cable = "Cables", power = "Power", device = "Devices", sd = "SD card", display = "Display", settings = "Settings"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -40,6 +40,11 @@ struct DetailView: View {
     var active: [PortReport] { store.reports.filter(\.active) }
     var current: PortReport? { active.first { $0.id == route.port } ?? active.first }
 
+    /// "Left front (CalDigit TS4)": the dock if there is one, otherwise the first device or screen.
+    private func named(_ r: PortReport) -> String {
+        guard let name = r.tree.first?.name ?? r.devices.first?.0 ?? r.display?.name ?? r.chargerName else { return r.place }
+        return "\(r.place) (\(name))"
+    }
     /// Saved cables that are not plugged in right now.
     var history: [SavedCable] { store.cables.filter { c in !active.contains { $0.cable?.key == c.id } } }
     /// The unplugged cable on show: the one picked, or the latest when nothing is plugged in.
@@ -67,20 +72,30 @@ struct DetailView: View {
         }
     }
 
+    private func tabs(_ group: [Screen]) -> some View {
+        Picker("Screen", selection: Binding<Screen?>(get: { group.contains(route.screen) ? route.screen : nil }, set: { if let s = $0 { route.screen = s } })) {
+            ForEach(group) { Image(systemName: $0.icon).help($0.rawValue).accessibilityLabel($0.rawValue).tag(Screen?.some($0)) }
+        }.pickerStyle(.segmented).labelsHidden().fixedSize()
+    }
     var body: some View {
         VStack(spacing: 10) {
             VStack(spacing: 10) {
-            Picker("Screen", selection: $route.screen) {
-                ForEach(Screen.allCases) { Image(systemName: $0.icon).help($0.rawValue).accessibilityLabel($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented).labelsHidden()
+            // Three groups: the USB-C pages, the card slot and screen, and settings on its own.
+            HStack(spacing: 0) {
+                tabs([.link, .cable, .power, .device])
+                Spacer(minLength: 8)
+                tabs([.sd, .display])
+                Spacer(minLength: 8)
+                tabs([.settings])
+            }
             HStack {
                 Text(route.screen.rawValue).font(.system(size: 17, weight: .bold))
                 Spacer()
                 if route.screen == .cable { cablePicker }
                 else if ![.sd, .settings].contains(route.screen) && !active.isEmpty {
                     Picker("Port", selection: Binding(get: { current?.id ?? 0 }, set: { route.port = $0 })) {
-                        ForEach(active) { Text($0.place).tag($0.id) }
-                    }.labelsHidden().fixedSize()
+                        ForEach(active) { Text(route.screen == .device ? named($0) : $0.place).tag($0.id) }
+                    }.labelsHidden().frame(maxWidth: 250, alignment: .trailing)
                 }
             }
             }.padding(.horizontal, 14).tall("head")
@@ -462,28 +477,19 @@ struct CableCard: View {
                 } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
             }
             records
-            let uses = c.speeds.enumerated().filter { $0.element > 0 }
-            if uses.count > 1 {
-                Text("Link speed per use, Gb/s (oldest first)").font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                Chart(Array(uses), id: \.offset) { u in
-                    BarMark(x: .value("Use", String(u.offset + 1)), y: .value("Gb/s", u.element), width: .fixed(10))
-                        .annotation(position: .top) { Text(String(format: "%g", u.element)).font(.system(size: 8)) }
-                }
-                .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 60).accessibilityLabel("Best link speed per use")
-            }
             HStack(spacing: 6) {
                 Tile(icon: "clock", label: "Last used", value: c.lastSeen.formatted(.dateTime.day().month()))
                 Tile(icon: "repeat", label: "Uses", value: "\(c.uses)")
                 Tile(icon: "bolt.slash", label: "Drops", value: "\(c.drops)", health: c.drops > 0 ? .warn : .idle)
             }
             if c.drops > 1 { WarningChip(text: "Has dropped out \(c.drops) times") }
-            Text(c.rating).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text("Rated \(c.rating) · data speed is measured with drives and network adapters").font(.system(size: 11)).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .padding(10).modifier(Boxed())
         .onAppear { name = c.name }
     }
 
-    /// Best figures: since plugged in, over 30 days, ever.
+    /// Best figures actually seen (data moved, not the negotiated link): since plugged in, over 30 days, ever.
     private var records: some View {
         let columns = [store.sessions[c.id].flatMap { s in store.reports.contains { $0.active && $0.cable?.key == c.id } ? s : nil } ?? Peaks(), c.month(), c.lifetime]
         return Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 3) {
@@ -491,8 +497,7 @@ struct CableCard: View {
                 Text("Best").gridColumnAlignment(.leading)
                 ForEach(["Session", "30 days", "Lifetime"], id: \.self) { Text($0).frame(maxWidth: .infinity, alignment: .trailing) }
             }.foregroundStyle(.secondary)
-            line("Link", columns.map { $0.link > 0 ? Fmt.gbps($0.link) : "—" })
-            line("Copy speed", columns.map { $0.copy >= 0.1 ? speed($0.copy) : "—" })
+            line("Data speed", columns.map { $0.copy >= 0.1 ? speed($0.copy) : "—" })
             line("Power", columns.map { $0.watts > 0 ? "\($0.watts) W" : "—" })
         }.font(.system(size: 11)).monospacedDigit()
     }

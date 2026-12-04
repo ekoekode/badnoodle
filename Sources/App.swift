@@ -450,7 +450,7 @@ struct Glass: ViewModifier {
         next?.invalidate(); next = nil
         let followed = ports.contains { p in p.active && (p.cableKnown || p.cable.map(store.isSaved) == true) }
         let wait: Double
-        if sampleData || onScreen || !connectedAt.isEmpty { wait = 1 }
+        if sampleData || onScreen || !connectedAt.isEmpty || store.busy() { wait = 1 }
         else if followed && Delegate.interval > 0 { wait = Double(Delegate.interval) }
         else { engine.stop(); return }
         let t = Timer(timeInterval: wait, repeats: false) { _ in MainActor.assumeIsolated { self.read() } }
