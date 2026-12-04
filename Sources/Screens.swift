@@ -37,7 +37,8 @@ private extension View {
 struct DetailView: View {
     @ObservedObject var store: Store
     @ObservedObject var route: Route
-    var active: [PortReport] { store.reports.filter(\.active) }
+    /// The SD slot has its own page, so the other pages' port lists leave it out.
+    var active: [PortReport] { store.reports.filter { $0.active && !$0.sd } }
     var current: PortReport? { active.first { $0.id == route.port } ?? active.first }
 
     /// "Left front (CalDigit TS4)": the dock if there is one, otherwise the first device or screen.
