@@ -4,6 +4,13 @@ import AppKit
 struct PowerPoint: Identifiable { var id: Date { time }; var time: Date; var watts: Double }
 struct PowerEvent: Identifiable { var id = UUID(); var time: Date; var title: String; var value: String; var health: Health }
 
+/// Best figures seen over some stretch of time: link in Gb/s, copy speed in MB/s, power in W.
+struct Peaks: Codable {
+    var link = 0.0, copy = 0.0, watts = 0
+    mutating func take(_ o: Peaks) { link = max(link, o.link); copy = max(copy, o.copy); watts = max(watts, o.watts) }
+}
+struct Day: Codable { var date: Date; var peaks: Peaks }
+
 struct SavedCable: Codable, Identifiable {
     var id: String
     var name: String
@@ -15,6 +22,17 @@ struct SavedCable: Codable, Identifiable {
     var drops = 0
     var peakW = 0
     var speeds: [Double] = []   // best speed of each use, Gb/s (last 20)
+    var best: Peaks?            // lifetime; optional so older files still load
+    var days: [Day]?            // one entry per day, last 30 days
+
+    var lifetime: Peaks {
+        var p = best ?? Peaks()
+        p.take(Peaks(link: speeds.max() ?? 0, watts: peakW))
+        return p
+    }
+    func month(_ now: Date = Date()) -> Peaks {
+        (days ?? []).filter { now.timeIntervalSince($0.date) < 30 * 86400 }.reduce(into: Peaks()) { $0.take($1.peaks) }
+    }
 }
 
 /// What the screens observe. Power samples live in memory; saved cables in one JSON file.
@@ -23,6 +41,9 @@ struct SavedCable: Codable, Identifiable {
     @Published var series: [Int: [PowerPoint]] = [:]
     @Published var events: [Int: [PowerEvent]] = [:]
     @Published var cables: [SavedCable] = []
+    @Published var traffic: [Int: [TrafficPoint]] = [:]
+    @Published var sessions: [String: Peaks] = [:]  // cable key -> since it was plugged in
+    private var counters: (time: Date, all: [String: Counter]) = (.distantPast, [:])
 
     private let file: URL?
     let logFile: URL?
@@ -40,20 +61,43 @@ struct SavedCable: Codable, Identifiable {
     func woke() { quietUntil = Date().addingTimeInterval(10) }
 
     /// Returns the reports with each port's recent quick reconnects filled in.
-    @discardableResult func update(_ new: [PortReport], now: Date = Date()) -> [PortReport] {
+    @discardableResult func update(_ new: [PortReport], counters read: [String: Counter] = [:], now: Date = Date()) -> [PortReport] {
         var out = new
         for (i, r) in new.enumerated() {
             sample(r, now)
+            measure(r, read, now)
             track(r, now)
             out[i].flaps = ports[r.id]?.flaps.filter { now.timeIntervalSince($0) < 600 }.count ?? 0
         }
         // A port that vanished altogether (HDMI can) counts as unplugged.
         for (n, p) in ports where p.active && !new.contains(where: { $0.id == n }) { unplug(n, now) }
         started = true
+        counters = (now, read)
         reports = out
         return out
     }
 
+    private func measure(_ r: PortReport, _ new: [String: Counter], _ now: Date) {
+        guard r.active else { traffic[r.id] = nil; return }
+        let gap = now.timeIntervalSince(counters.time)
+        var point: TrafficPoint?
+        if let d = r.demoRate { point = TrafficPoint(time: now, read: d.read, write: d.write) }
+        // Two readings close together make a speed; after a long pause the average would say little.
+        else if gap > 0.3, gap < 15 {
+            let keys = r.trafficKeys.filter { new[$0] != nil && counters.all[$0] != nil }
+            if !keys.isEmpty {
+                var p = TrafficPoint(time: now, read: 0, write: 0)
+                for k in keys {
+                    let a = counters.all[k]!, b = new[k]!
+                    p.read += Traffic.rate(a.read, b.read, wraps: b.wraps, seconds: gap)
+                    p.write += Traffic.rate(a.written, b.written, wraps: b.wraps, seconds: gap)
+                }
+                point = p
+            }
+        }
+        guard let point else { return }
+        traffic[r.id] = ((traffic[r.id] ?? []) + [point]).filter { now.timeIntervalSince($0.time) <= 120 }
+    }
     private func sample(_ r: PortReport, _ now: Date) {
         let old = reports.first { $0.id == r.id }
         if r.active, old?.active == false, let w = r.contractW { log(r.id, PowerEvent(time: now, title: "Charger connected", value: "\(w) W", health: .good)) }
@@ -98,6 +142,7 @@ struct SavedCable: Codable, Identifiable {
         // The chip is read a few seconds after plugging in.
         if r.active, let id = r.cable, p.key != id.key {
             p.key = id.key
+            if p.before != id.key { sessions[id.key] = Peaks() }
             if let i = cables.firstIndex(where: { $0.id == id.key }) {
                 if p.before != id.key { cables[i].uses += 1; cables[i].speeds = Array((cables[i].speeds + [0]).suffix(20)); save() }
             } else { add(id, now: now) }
@@ -112,8 +157,19 @@ struct SavedCable: Codable, Identifiable {
         if let g = r.gbps {
             if c.speeds.isEmpty { c.speeds = [g] } else { c.speeds[c.speeds.count - 1] = max(c.speeds.last!, g) }
         }
-        let changed = c.peakW != cables[i].peakW || c.rating != cables[i].rating || c.speeds != cables[i].speeds
+        let seen = Peaks(link: r.gbps ?? 0, copy: traffic[r.id]?.last.map { $0.time == now ? max($0.read, $0.write) : 0 } ?? 0,
+                         watts: max(r.contractW ?? 0, Int((r.powerIn?.watts ?? r.powerOut?.watts ?? 0).rounded())))
+        sessions[key, default: Peaks()].take(seen)
+        var life = c.lifetime; life.take(seen)
+        var days = (c.days ?? []).filter { now.timeIntervalSince($0.date) < 30 * 86400 }
+        if let d = days.indices.last, Calendar.current.isDate(days[d].date, inSameDayAs: now) { days[d].peaks.take(seen) }
+        else { days.append(Day(date: now, peaks: seen)) }
+        // Saved when a link or power record improves; copy speed alone waits for the minute tick.
+        let better = life.link != c.lifetime.link || life.watts != c.lifetime.watts
+        c.best = life; c.days = days
+        let changed = better || c.peakW != cables[i].peakW || c.rating != cables[i].rating || c.speeds != cables[i].speeds
         if changed || now.timeIntervalSince(c.lastSeen) > 60 { c.lastSeen = now; cables[i] = c; save() }
+        else { cables[i] = c }
     }
 
     func isSaved(_ c: CableID) -> Bool { cables.contains { $0.id == c.key } }
@@ -147,6 +203,8 @@ struct SavedCable: Codable, Identifiable {
         First seen: \(f.string(from: c.firstSeen))
         Last seen: \(f.string(from: c.lastSeen))
         Uses: \(c.uses)  Dropouts: \(c.drops)  Peak power: \(c.peakW) W
+        Lifetime: link \(c.lifetime.link) Gb/s, copy \(Int(c.lifetime.copy)) MB/s, power \(c.lifetime.watts) W
+        Last 30 days: link \(c.month().link) Gb/s, copy \(Int(c.month().copy)) MB/s, power \(c.month().watts) W
         Best speed per use (Gb/s): \(c.speeds.map { String($0) }.joined(separator: ", "))
         """
     }

@@ -65,6 +65,7 @@ extension View {
 struct Chain: View {
     let links: [ChainLink]
     var tap: ((ChainLink) -> Void)?
+    var leads: (ChainLink) -> Bool = { _ in true }  // boxes with nowhere to go stay still
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Array(links.enumerated()), id: \.element.id) { i, l in
@@ -73,8 +74,8 @@ struct Chain: View {
                     Image(systemName: l.icon).font(.system(size: 12)).frame(height: 15)
                     HStack(spacing: 2) {
                         if let c = l.caps {
-                            Image(systemName: "bolt.fill").opacity(c.charge ? 1 : 0.22)
-                            Image(systemName: "arrow.left.arrow.right").opacity(c.data ? 1 : 0.22)
+                            Image(systemName: "bolt.fill").foregroundStyle(c.charge ? Color.green : .primary).opacity(c.charge ? 1 : 0.22)
+                            Image(systemName: "arrow.left.arrow.right").foregroundStyle(c.data ? Color.blue : .primary).opacity(c.data ? 1 : 0.22)
                         }
                         if !l.value.isEmpty { Text(l.value).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6) }
                     }
@@ -85,7 +86,7 @@ struct Chain: View {
                 .frame(maxWidth: .infinity).padding(.vertical, 6)
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(l.weak ? Color.red : .primary.opacity(l.unknown ? 0.35 : 0.14),
                                                                       style: StrokeStyle(lineWidth: l.weak ? 2 : 1, dash: l.unknown ? [3, 3] : [])))
-                .tappable(radius: 10, tap.map { t in { t(l) } })
+                .tappable(radius: 10, leads(l) ? tap.map { t in { t(l) } } : nil)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(l.label) \(l.value)\(l.caps.map { ($0.charge ? ", charges" : "") + ($0.data ? ", carries data" : "") } ?? "")\(l.weak ? ", the limit" : "")")
             }
@@ -155,8 +156,15 @@ struct Row: View {
 
 struct SectionLabel: View {
     let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4) }
+    var icon: String?, color = Color.secondary
+    init(_ text: String, icon: String? = nil, color: Color = .secondary) { self.text = text; self.icon = icon; self.color = color }
+    var body: some View {
+        HStack(spacing: 4) {
+            if let icon { Image(systemName: icon).foregroundStyle(color) }
+            Text(text).foregroundStyle(.secondary)
+        }
+        .font(.system(size: 11, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+    }
 }
 
 /// ↓ power into the Mac, ↑ power out to a device. Both when a dock does both.

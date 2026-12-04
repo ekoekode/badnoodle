@@ -10,6 +10,7 @@ enum Sample {
         a.dataVerdict = Verdict(health: .warn, title: "Swap the cable", sub: "10 Gb/s possible, cable 480M")
         a.dataChain = [ChainLink(icon: "laptopcomputer", label: "Mac", value: "40G"), ChainLink(icon: "cable.connector", label: "Cable", value: "480M", weak: true, caps: CableCaps(charge: true, data: true)),
                        ChainLink(icon: "externaldrive", label: "Device", value: "10G"), ChainLink(icon: "waveform.path.ecg", label: "Now", value: "480M")]
+        a.demoRate = (read: 32 + wobble, write: max(0, 12 + wobble * 2)); a.allowMBs = 40
         a.copyNow = 2500; a.copyBest = 100; a.emarker = true; a.flipped = true; a.liquid = false
         a.cable = CableID(key: "sample-white", maker: "Sample Co", rating: "480 Mb/s · 60 W")
         a.facts = CableFacts(type: "Passive", data: "480 Mb/s", current: "3 A", watts: 60, volts: 20, brands: "Sample Co", chipMaker: "Sample Silicon",
@@ -49,7 +50,9 @@ enum Sample {
         let screen = DisplayReport(name: "LG HDR 4K", verdict: Verdict(health: .good, title: "Full quality", sub: "LG HDR 4K"),
                                    resolution: "3840×2160", refresh: "60 Hz", color: "10-bit", chain: [], modes: [("3840×2160 · 60 Hz", true)])
         h = MainActor.assumeIsolated { Engine.hdmiCard(h, screen, name: screen.name, size: (3840, 2160), hz: 60) }
-        return [b, a, c, d, h]
+        let card = SDCard(number: 1, active: true, uuid: "sample", mbs: 104, mode: "SDR104", name: "SD Sample Card", volumes: ["PHOTOS"])
+        let sd = MainActor.assumeIsolated { Engine.sdReport(card) }
+        return [b, a, c, d, h, sd]
     }
     private static func pins(_ row: String, _ k: [String], reversed: Bool) -> [PinInfo] {
         let map: [String: PinKind] = ["g": .ground, "p": .power, "d": .display, "c": .config, "u": .usb2, "a": .aux, "s": .usb3]

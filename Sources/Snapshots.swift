@@ -9,7 +9,7 @@ import AppKit
         let start = Date().addingTimeInterval(-90)
         for t in 0..<90 { store.update(Sample.reports(tick: t), now: start.addingTimeInterval(Double(t))) }
         let route = Route()
-        for (name, screen, port) in [("link", Screen.link, 1), ("power", .power, 101), ("display", .display, 3), ("cable", .cable, 1), ("cables", .cables, 1), ("settings", .settings, 1)] {
+        for (name, screen, port) in [("link", Screen.link, 1), ("power", .power, 101), ("display", .display, 3), ("device", .device, 4), ("sd", .sd, 201), ("cable", .cable, 1), ("cables", .cables, 1), ("settings", .settings, 1)] {
             route.screen = screen; route.port = port
             save(DetailView(store: store, route: route).frame(height: 700), "\(dir)/\(name).png")
         }

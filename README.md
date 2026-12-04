@@ -2,7 +2,7 @@
 
 Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-C and MagSafe cable is really doing, plus what the HDMI port is showing.
 
-**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.5.7-beta)**
+**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.5.10-beta)**
 
 > Early beta: port reading checked on one MacBook Pro; much else only with sample data. The app is not notarized, so on first launch open
 > System Settings → Privacy & Security and choose Open Anyway.
@@ -19,12 +19,14 @@ Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-
 | Settings | Menu bar icon (six noodle bowls), startup, edge markers, refresh interval, updates, diagnostics and credits, in one tab. |
 | Menu panel | One line per port. Right-click for the menu. |
 | Charge and data | The cable box marks ⚡ charge and ⇄ data: lit when seen in use or stated by the cable's chip, dim when not confirmed. |
-| Link | Where the bottleneck is, and what a better cable would save. |
+| Link | Where the bottleneck is, what a better cable would save, and live read and write speed for drives and network adapters. |
+| Devices | What is connected, as a tree with hubs and docks. |
+| SD card | Card name, slot speed and mode, used and free space. |
 | Power | Live watts, voltages the charger offers, dips. |
 | Display | Resolution, refresh and link bandwidth. |
 | Cable details | Type, speed and power rating, certification, known brands, chip warnings, why a chip was not read, and the charger's name. |
 | Cable check | Pin map, plug side, liquid, port health. |
-| My cables | A record for each cable with a chip, plus a connection log. |
+| My cables | For each cable with a chip: best link speed, copy speed and power (session, 30 days, lifetime), plus a connection log. |
 
 ## How it reads
 

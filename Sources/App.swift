@@ -29,11 +29,11 @@ struct Card: View {
     /// Chain on hover: data when there is a data verdict, otherwise power.
     var links: [ChainLink] { r.dataChain.isEmpty ? r.powerChain : Array(r.dataChain.prefix(3)) }
     /// The screen the card as a whole belongs to.
-    var main: Screen { r.display != nil ? .display : liveIn != nil ? .power : .link }
+    var main: Screen { r.sd ? .sd : r.display != nil ? .display : liveIn != nil ? .power : .link }
     func screen(_ l: ChainLink) -> Screen {
         if r.hdmi || l.icon == "display" { return .display }
         if l.icon == "powerplug" || l.label == "Into Mac" { return .power }
-        return l.label == "Cable" ? .cable : .link
+        return l.label == "Cable" ? .cable : ["Device", "Dock"].contains(l.label) ? .device : .link
     }
     /// Devices below the card's own line; hubs and the dock are not counted.
     var listed: Int { r.tree.isEmpty ? (r.devices.count > 1 ? r.devices.count : 0) : r.tree.filter { $0.depth > 0 && $0.icon != "arrow.triangle.branch" }.count }
@@ -123,7 +123,7 @@ extension Card {
                 ForEach(Array(r.devices.enumerated()), id: \.offset) { _, d in row(nil, d.0, d.1) }
             } else {
                 ForEach(Array(r.tree.enumerated()), id: \.offset) { _, t in
-                    row(t.icon, t.name, t.value, screen: t.icon == "display" ? .display : .link)
+                    row(t.icon, t.name, t.value, screen: t.icon == "display" ? .display : .device)
                         .fontWeight(t.depth == 0 ? .semibold : .regular)
                         .foregroundStyle(t.warn ? Color.orange : .primary)
                         .padding(.leading, CGFloat(min(t.depth, 3)) * 14)
@@ -131,7 +131,7 @@ extension Card {
             }
         }.font(.system(size: 11))
     }
-    private func row(_ icon: String?, _ name: String, _ value: String, screen: Screen = .link) -> some View {
+    private func row(_ icon: String?, _ name: String, _ value: String, screen: Screen = .device) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let icon { Image(systemName: icon).frame(width: 14) }
             Text(name).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
@@ -459,7 +459,7 @@ struct Glass: ViewModifier {
     }
 
     func apply(_ read: [PortReport]) {
-        let now = store.update(read)
+        let now = store.update(read, counters: sampleData ? [:] : Traffic.read())
         // For 8 s after plugging in, the card follows along; later changes only show in cards already open.
         var visible = now
         // A port that is gone altogether (HDMI can vanish when unplugged) takes its card with it.

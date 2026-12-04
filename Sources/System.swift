@@ -46,7 +46,7 @@ struct SystemExtras {
         while case let e = IOIteratorNext(it), e != 0 { f(e); IOObjectRelease(e) }
     }
     /// The Thunderbolt PCIe bridge ("apciecN") a disk hangs under, if any.
-    private static func pcieRoot(_ e: io_registry_entry_t) -> String? {
+    static func pcieRoot(_ e: io_registry_entry_t) -> String? {
         var node = e
         IOObjectRetain(node)
         for _ in 0..<40 {

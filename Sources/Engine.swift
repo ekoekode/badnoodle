@@ -64,7 +64,7 @@ import WhatCableDarwinBackend
         var r = PortReport(id: sdBase + c.number, place: L("SD-Karte", "SD card"))
         r.location = "sd"; r.sd = true; r.uuid = c.uuid; r.active = c.active; r.icon = "sdcard.fill"
         guard c.active else { return r }
-        r.volumes = c.volumes
+        r.volumes = c.volumes; r.sdCard = c
         guard let mbs = c.mbs else { r.headline = L("Erkenne …", "Detecting …"); return r }
         r.headline = "\(Int(mbs.rounded())) MB/s"
         r.health = .good
@@ -151,10 +151,10 @@ import WhatCableDarwinBackend
         }
         for d in (leaves + hubs).sorted(by: { $0.loc < $1.loc }) {
             let depth = 1 + hubs.filter { $0.loc != d.loc && Link.above($0.loc, d.loc) }.count
-            if d.hub { rows.append(TreeRow(depth: depth, icon: "arrow.triangle.branch", name: L("USB-Hub", "USB hub"))); continue }
+            if d.hub { rows.append(TreeRow(depth: depth, icon: "arrow.triangle.branch", name: L("USB-Hub", "USB hub"), loc: d.loc)); continue }
             let slow = d.drive && d.bps < 1e9
             rows.append(TreeRow(depth: depth, icon: slow ? "exclamationmark.triangle" : d.drive ? "externaldrive" : "cable.connector",
-                                name: slow ? d.name + L(" · langsam", " · slow") : d.name, value: Fmt.gbps(d.bps / 1e9), warn: slow))
+                                name: slow ? d.name + L(" · langsam", " · slow") : d.name, value: Fmt.gbps(d.bps / 1e9), loc: d.loc, warn: slow))
         }
         rows += docks.dropFirst().map { TreeRow(depth: $0.depth, icon: "server.rack", name: $0.name) }
         if let m = display {
@@ -163,6 +163,21 @@ import WhatCableDarwinBackend
         return rows
     }
 
+    /// The same grouping without a dock: hubs and what hangs off them.
+    static func usbTree(_ usb: [(loc: UInt32, name: String, bps: Double, drive: Bool, hub: Bool)]) -> [TreeRow] {
+        let leaves = usb.filter { !$0.hub }
+        func below(_ hub: UInt32) -> [UInt32] { leaves.filter { Link.above(hub, $0.loc) }.map(\.loc) }
+        let hubs = usb.filter { h in
+            let mine = below(h.loc)
+            return h.hub && !mine.isEmpty && !usb.contains { $0.hub && $0.loc != h.loc && Link.above(h.loc, $0.loc) && below($0.loc) == mine }
+        }
+        guard !hubs.isEmpty else { return [] }
+        return (leaves + hubs).sorted { $0.loc < $1.loc }.map { d in
+            TreeRow(depth: hubs.filter { $0.loc != d.loc && Link.above($0.loc, d.loc) }.count,
+                    icon: d.hub ? "arrow.triangle.branch" : d.drive ? "externaldrive" : "cable.connector",
+                    name: d.hub ? L("USB-Hub", "USB hub") : d.name, value: Fmt.gbps(d.bps / 1e9), loc: d.loc)
+        }
+    }
     private static func report(_ port: AppleHPMInterface, _ s: CableSnapshot, _ extras: SystemExtras, _ mon: PowerMonitorSnapshot?,
                                _ health: [String: PortHealthCounters], _ liquid: [LiquidDetectionWatcher.LiquidDetectionUpdate]) -> PortReport {
         let mag = port.portTypeDescription?.hasPrefix("MagSafe") ?? false
@@ -188,6 +203,7 @@ import WhatCableDarwinBackend
         }
         let listed = devices.filter { !$0.d.isHub }.sorted { $0.d.locationID < $1.d.locationID }
         r.volumes = devices.flatMap(\.volumes)
+        r.trafficKeys = all.map { "usb:\($0.locationID)" }
         r.devices = listed.map { ($0.volumes.isEmpty ? $0.d.displayName : $0.volumes.joined(separator: ", "), Fmt.gbps($0.bps / 1e9)) }
         r.deviceInfo = listed.map { x in
             var parts: [String] = []
@@ -374,6 +390,15 @@ import WhatCableDarwinBackend
         r.technical += [("Port", port.serviceName), ("Transports", port.transportsActive.joined(separator: ", "))]
         // Names come from this port's own branch of the Thunderbolt tree.
         r.thunderbolt = port.transportsActive.contains("CIO")
+        // The pin map is the connector's layout: show USB 2 only while it is in use, and a Thunderbolt link on the pairs it takes.
+        let usb2 = port.transportsActive.contains("USB2"), tb = r.thunderbolt
+        let live = { (p: PinInfo) -> PinInfo in
+            var p = p
+            if p.kind == .usb2 && !usb2 { p.kind = .idle }
+            if tb && ["A2", "A3", "A8", "A10", "A11", "B2", "B3", "B8", "B10", "B11"].contains(p.id) { p.kind = .thunderbolt }
+            return p
+        }
+        r.pinsTop = r.pinsTop.map(live); r.pinsBottom = r.pinsBottom.map(live)
         var docks: [(name: String, depth: Int)] = []
         if r.thunderbolt, let socket = ThunderboltTopology.socketID(for: port),
            let root = ThunderboltTopology.hostRoot(forSocketID: socket, in: s.thunderboltSwitches) {
@@ -387,16 +412,24 @@ import WhatCableDarwinBackend
            let root = ThunderboltTopology.apciecRootName(fromAcioRootName: acio) {
             native = (extras.pcie[root] ?? []).filter { !r.volumes.contains($0) }.sorted()
             r.volumes += native
+            if !native.isEmpty { r.trafficKeys.append("pci:" + root) }
             r.devices += native.map { ($0, "Thunderbolt") }
             r.deviceInfo += native.map { _ in L("Laufwerk", "Drive") }
         }
+        r.allowMBs = main.map { Link.realMBs($0.bps) }
         summarize(&r, port: port, main: main.map { ($0.volumes.isEmpty ? $0.d.displayName : $0.volumes.joined(separator: ", "), $0.bps, !$0.volumes.isEmpty) },
                   thunderbolt: r.thunderbolt ? docks.first?.name ?? "" : nil)
+        let about = Dictionary(zip(listed.map(\.d.locationID), r.deviceInfo), uniquingKeysWith: { a, _ in a })
+        func described(_ rows: [TreeRow]) -> [TreeRow] { rows.map { var t = $0; if let l = t.loc { t.info = about[l] ?? "" }; return t } }
+        if !r.thunderbolt {
+            r.hubTree = described(usbTree(devices.map { ($0.d.locationID, $0.volumes.isEmpty ? $0.d.displayName : $0.volumes.joined(separator: ", "), $0.bps, !$0.volumes.isEmpty, $0.d.isHub) }))
+        }
         if r.thunderbolt {
             r.tree = thunderboltTree(docks, speed: r.gbps,
                                      usb: devices.map { ($0.d.locationID, $0.volumes.isEmpty ? $0.d.displayName : $0.volumes.joined(separator: ", "), $0.bps, !$0.volumes.isEmpty, $0.d.isHub) },
                                      display: r.display)
             r.tree.insert(contentsOf: native.map { TreeRow(depth: 1, icon: "externaldrive", name: $0) }, at: min(1, r.tree.count))
+            r.tree = described(r.tree)
             if !docks.isEmpty, let i = r.dataChain.firstIndex(where: { $0.label == "Device" }) {
                 r.dataChain[i].label = "Dock"; r.dataChain[i].icon = "server.rack"
             }

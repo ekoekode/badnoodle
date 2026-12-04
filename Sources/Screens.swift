@@ -3,12 +3,14 @@ import Charts
 import AppKit
 
 enum Screen: String, CaseIterable, Identifiable {
-    case link = "Link", power = "Power", display = "Display", cable = "Cable check", cables = "My cables", settings = "Settings"
+    case link = "Link", power = "Power", display = "Display", device = "Devices", cable = "Cable check", cables = "My cables", sd = "SD card", settings = "Settings"
     var id: String { rawValue }
     var icon: String {
         switch self {
         case .link: return "point.3.connected.trianglepath.dotted"
-        case .power: return "chart.line.uptrend.xyaxis"
+        case .power: return "bolt.fill"
+        case .device: return "externaldrive.connected.to.line.below"
+        case .sd: return "sdcard"
         case .display: return "display"
         case .cable: return "stethoscope"
         case .cables: return "cable.connector"
@@ -47,29 +49,32 @@ struct DetailView: View {
             HStack {
                 Text(route.screen.rawValue).font(.system(size: 17, weight: .bold))
                 Spacer()
-                if route.screen != .cables && route.screen != .settings && !active.isEmpty {
+                if ![.cables, .sd, .settings].contains(route.screen) && !active.isEmpty {
                     Picker("Port", selection: Binding(get: { current?.id ?? 0 }, set: { route.port = $0 })) {
                         ForEach(active) { Text($0.place).tag($0.id) }
                     }.labelsHidden().fixedSize()
                 }
             }
-            }.tall("head")
+            }.padding(.horizontal, 14).tall("head")
             ScrollView {
                 VStack(spacing: 8) {
                     if route.screen == .cables { CablesScreen(store: store) }
                     else if route.screen == .settings { SettingsScreen() }
+                    else if route.screen == .sd { SDScreen(store: store) }
                     else if let r = current {
                         switch route.screen {
-                        case .link: LinkScreen(r: r, store: store)
+                        case .link: LinkScreen(r: r, store: store) { route.screen = $0 }
                         case .power: PowerScreen(r: r, store: store)
                         case .display: DisplayScreen(r: r)
+                        case .device: DeviceScreen(r: r)
                         default: CableScreen(r: r)
                         }
                     } else { Empty(icon: "powerplug", text: "Nothing plugged in") }
-                }.padding(.bottom, 8).tall("body")
+                }.padding(.horizontal, 14).padding(.bottom, 8).tall("body")
             }
         }
-        .padding(14).frame(width: 380).frame(maxHeight: .infinity, alignment: .top)
+        // Side padding sits inside, so the scroll bar runs along the window's edge.
+        .padding(.vertical, 14).frame(width: 380).frame(maxHeight: .infinity, alignment: .top)
         // 14 padding above and below, 10 between the header and the content.
         .onPreferenceChange(Tall.self) { h in if let a = h["head"], let b = h["body"] { route.fit(a + b + 38) } }
     }
@@ -88,38 +93,123 @@ struct Empty: View {
 struct LinkScreen: View {
     let r: PortReport
     @ObservedObject var store: Store
+    var open: (Screen) -> Void = { _ in }
     var body: some View {
         if r.flaps > 1 { WarningChip(text: "Reconnected \(r.flaps)× in 10 min. Try another cable.").frame(maxWidth: .infinity, alignment: .leading) }
         VerdictBanner(v: r.dataVerdict ?? r.powerVerdict ?? Verdict(health: r.health, title: r.headline, sub: r.subtitle))
-        if !r.dataChain.isEmpty { SectionLabel("Data"); Chain(links: r.dataChain) }
+        if !r.dataChain.isEmpty { SectionLabel("Data", icon: "arrow.left.arrow.right", color: .blue); Chain(links: r.dataChain, tap: { open($0.label == "Cable" ? .cable : $0.icon == "display" ? .display : .device) }, leads: { !["Mac", "Now"].contains($0.label) }) }
         if let now = r.copyNow, let best = r.copyBest, now > 0 {
             SectionLabel("Time to copy 100 GB (estimate)")
-            bar("Now", now, now, .orange)
-            bar("Better cable", best, now, .green)
+            Bar(label: "Now", value: now, max: now, text: duration(now), color: .orange)
+            Bar(label: "Better cable", value: best, max: now, text: duration(best), color: .green)
         }
+        if let t = store.traffic[r.id], let last = t.last { Throughput(points: t, last: last, allow: r.allowMBs) }
         if !r.powerChain.isEmpty {
-            SectionLabel("Power")
+            SectionLabel("Power", icon: "bolt.fill", color: .green)
             if r.dataVerdict != nil, let v = r.powerVerdict, v.health == .warn { VerdictBanner(v: v) }
-            Chain(links: r.powerChain)
+            Chain(links: r.powerChain) { open($0.label == "Cable" ? .cable : .power) }
         }
-        if !r.devices.isEmpty {
-            SectionLabel("Devices")
+    }
+}
+
+/// A labelled bar on a full-width track, so a short one still reads as a share of the whole.
+struct Bar: View {
+    let label: String, value: Double, max: Double, text: String, color: Color
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(label).font(.system(size: 11)).frame(width: 76, alignment: .leading)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.primary.opacity(0.1))
+                    Capsule().fill(color).frame(width: value > 0 ? Swift.max(6, g.size.width * min(1, value / Swift.max(max, 0.000001))) : 0)
+                }
+            }.frame(height: 8)
+            Text(text).font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).frame(width: 70, alignment: .trailing)
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(label) \(text)")
+    }
+}
+
+func speed(_ mbs: Double) -> String {
+    mbs >= 1000 ? String(format: "%.1f GB/s", mbs / 1000) : mbs >= 10 || mbs == 0 ? "\(Int(mbs.rounded())) MB/s" : String(format: "%.1f MB/s", mbs)
+}
+
+/// What is moving right now (bars) and over the last two minutes (graph).
+struct Throughput: View {
+    let points: [TrafficPoint], last: TrafficPoint, allow: Double?
+    var body: some View {
+        let peak = points.map { Swift.max($0.read, $0.write) }.max() ?? 0
+        // The bars are measured against what the link allows; without that, against the fastest seen.
+        let full = Swift.max(allow ?? 0, peak, 1)
+        SectionLabel("Data moving now")
+        Bar(label: "Read", value: last.read, max: full, text: speed(last.read), color: .blue)
+        Bar(label: "Write", value: last.write, max: full, text: speed(last.write), color: .purple)
+        Text((allow.map { "Full bar = about \(speed($0)), the most this link allows" } ?? "Full bar = the fastest seen") + " · peak \(speed(peak))")
+            .font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        if points.count > 1 {
+            Chart {
+                ForEach(points) { p in
+                    LineMark(x: .value("Time", p.time), y: .value("MB/s", p.read)).foregroundStyle(by: .value("Direction", "Read"))
+                    LineMark(x: .value("Time", p.time), y: .value("MB/s", p.write)).foregroundStyle(by: .value("Direction", "Write"))
+                }
+            }
+            .chartForegroundStyleScale(["Read": Color.blue, "Write": Color.purple])
+            .chartYAxisLabel("MB/s")
+            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) { AxisGridLine(); AxisValueLabel(format: .dateTime.minute().second()) } }
+            .frame(height: 130).accessibilityLabel("Read and write speed over the last two minutes")
+        }
+    }
+}
+
+struct DeviceScreen: View {
+    let r: PortReport
+    var body: some View {
+        let tree = r.tree.isEmpty ? r.hubTree : r.tree
+        if !tree.isEmpty {
+            SectionLabel("Connected")
+            // As on the card: each level sits further in than the hub or dock it hangs off.
+            ForEach(Array(tree.enumerated()), id: \.offset) { _, t in
+                Row(icon: t.icon, title: t.name, sub: t.info, value: t.value, health: t.warn ? .warn : .idle)
+                    .padding(.leading, CGFloat(min(t.depth, 3)) * 18)
+            }
+        } else if !r.devices.isEmpty {
+            SectionLabel("Connected")
             ForEach(Array(r.devices.enumerated()), id: \.offset) { i, d in
                 Row(icon: "externaldrive", title: d.0, sub: [d.1, i < r.deviceInfo.count ? r.deviceInfo[i] : ""].filter { !$0.isEmpty }.joined(separator: " · "))
             }
         }
-        if let c = r.cable {
-            SectionLabel("Cable chip")
-            Row(icon: "cable.connector", title: c.maker, sub: c.rating)
-        }
+        if tree.isEmpty && r.devices.isEmpty { Empty(icon: "externaldrive", text: "No devices on this port") }
     }
-    func bar(_ label: String, _ s: Double, _ max: Double, _ color: Color) -> some View {
-        HStack(spacing: 8) {
-            Text(label).font(.system(size: 11)).frame(width: 76, alignment: .leading)
-            GeometryReader { g in Capsule().fill(color).frame(width: Swift.max(6, g.size.width * s / max)) }.frame(height: 8)
-            Text(duration(s)).font(.system(size: 11, weight: .semibold)).monospacedDigit().frame(width: 52, alignment: .trailing)
-        }
+}
+
+struct SDScreen: View {
+    @ObservedObject var store: Store
+    var body: some View {
+        if let r = store.reports.first(where: { $0.sd }) {
+            if r.active, let c = r.sdCard {
+                VerdictBanner(v: Verdict(health: r.health, title: c.volumes.isEmpty ? c.name : c.volumes.joined(separator: ", "), sub: c.volumes.isEmpty ? "No readable volume" : c.name))
+                HStack(spacing: 6) {
+                    Tile(icon: "gauge", label: "Slot speed", value: c.mbs.map { speed($0) } ?? "—")
+                    Tile(icon: "sdcard", label: "Mode", value: c.mode.isEmpty ? "—" : c.mode)
+                    Tile(icon: "clock", label: "100 GB from", value: c.mbs.map { duration(100_000 / ($0 * 0.9)) } ?? "—")
+                }
+                ForEach(c.volumes, id: \.self) { v in
+                    if let s = space(v) {
+                        SectionLabel(v)
+                        Bar(label: "Used", value: Double(s.total - s.free), max: Double(s.total), text: size(s.total - s.free), color: .accentColor)
+                        Text("\(size(s.free)) free of \(size(s.total))").font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                Text("The speed is the slot's setting for this card; the card itself may be slower.").font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            } else { Empty(icon: "sdcard", text: "No card in the slot") }
+        } else { Empty(icon: "sdcard", text: "This Mac reports no SD slot") }
     }
+    private func space(_ volume: String) -> (total: Int, free: Int)? {
+        let v = try? URL(fileURLWithPath: "/Volumes/" + volume).resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityKey])
+        guard let t = v?.volumeTotalCapacity, t > 0, let f = v?.volumeAvailableCapacity else { return nil }
+        return (t, f)
+    }
+    private func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
 }
 
 struct PowerScreen: View {
@@ -137,12 +227,20 @@ struct PowerScreen: View {
             }
             let points = store.series[r.id] ?? []
             if points.count > 1 {
+                let all = points.map(\.watts)
+                SectionLabel("Power, last 2 minutes")
                 Chart(points) { p in
                     AreaMark(x: .value("Time", p.time), y: .value("Watts", p.watts)).foregroundStyle(Color.accentColor.opacity(0.15))
                     LineMark(x: .value("Time", p.time), y: .value("Watts", p.watts))
                 }
-                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+                .chartYAxisLabel("Watts")
+                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) { AxisGridLine(); AxisValueLabel(format: .dateTime.minute().second()) } }
                 .frame(height: 140).accessibilityLabel("Power over the last two minutes")
+                HStack(spacing: 6) {
+                    Tile(icon: "arrow.down.to.line", label: "Low", value: Fmt.watts(all.min() ?? 0))
+                    Tile(icon: "equal", label: "Average", value: Fmt.watts(all.reduce(0, +) / Double(all.count)))
+                    Tile(icon: "arrow.up.to.line", label: "Peak", value: Fmt.watts(all.max() ?? 0))
+                }
             } else if !flow.live {
                 Text("No live meter on this port").font(.system(size: 12)).foregroundStyle(.secondary)
             }
@@ -197,8 +295,8 @@ struct DisplayScreen: View {
             }
             if let need = d.needGbps, let have = d.haveGbps, have > 0 {
                 SectionLabel("Link bandwidth")
-                ProgressView(value: min(need, have), total: have).tint(need > have ? .orange : .accentColor)
-                Text("\(Int(need.rounded())) of \(Int(have.rounded())) Gb/s needed").font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Bar(label: "Needed", value: need, max: Swift.max(need, have), text: "\(Int(need.rounded())) Gb/s", color: need > have ? .orange : .accentColor)
+                Bar(label: "Available", value: have, max: Swift.max(need, have), text: "\(Int(have.rounded())) Gb/s", color: .green)
             }
             Chain(links: d.chain)
             SectionLabel("Modes")
@@ -271,6 +369,7 @@ extension PinKind {
         case .usb2: return .yellow
         case .usb3: return .blue
         case .display: return .purple
+        case .thunderbolt: return .green
         case .config: return .teal
         case .aux: return .orange
         case .idle: return .primary.opacity(0.12)
@@ -326,21 +425,46 @@ struct CableCard: View {
                     Button("Forget cable", role: .destructive) { store.delete(c.id) }
                 } label: { Image(systemName: "ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
             }
-            if c.speeds.contains(where: { $0 > 0 }) {
-                Chart(Array(c.speeds.enumerated()), id: \.offset) { BarMark(x: .value("Use", String($0.offset + 1)), y: .value("Gb/s", $0.element)) }
-                    .chartXAxis(.hidden).frame(height: 44).accessibilityLabel("Best speed per use")
+            records
+            let uses = c.speeds.enumerated().filter { $0.element > 0 }
+            if uses.count > 1 {
+                Text("Link speed per use, Gb/s (oldest first)").font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Chart(Array(uses), id: \.offset) { u in
+                    BarMark(x: .value("Use", String(u.offset + 1)), y: .value("Gb/s", u.element), width: .fixed(10))
+                        .annotation(position: .top) { Text(String(format: "%g", u.element)).font(.system(size: 8)) }
+                }
+                .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 60).accessibilityLabel("Best link speed per use")
             }
             HStack(spacing: 6) {
                 Tile(icon: "clock", label: "Last used", value: c.lastSeen.formatted(.dateTime.day().month()))
                 Tile(icon: "repeat", label: "Uses", value: "\(c.uses)")
                 Tile(icon: "bolt.slash", label: "Drops", value: "\(c.drops)", health: c.drops > 0 ? .warn : .idle)
-                Tile(icon: "bolt", label: "Peak", value: c.peakW > 0 ? "\(c.peakW) W" : "—")
             }
             if c.drops > 1 { WarningChip(text: "Has dropped out \(c.drops) times") }
             Text(c.rating).font(.system(size: 11)).foregroundStyle(.secondary)
         }
         .padding(10).modifier(Boxed())
         .onAppear { name = c.name }
+    }
+
+    /// Best figures: since plugged in, over 30 days, ever.
+    private var records: some View {
+        let columns = [store.sessions[c.id].flatMap { s in store.reports.contains { $0.active && $0.cable?.key == c.id } ? s : nil } ?? Peaks(), c.month(), c.lifetime]
+        return Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 3) {
+            GridRow {
+                Text("Best").gridColumnAlignment(.leading)
+                ForEach(["Session", "30 days", "Lifetime"], id: \.self) { Text($0).frame(maxWidth: .infinity, alignment: .trailing) }
+            }.foregroundStyle(.secondary)
+            line("Link", columns.map { $0.link > 0 ? Fmt.gbps($0.link) : "—" })
+            line("Copy speed", columns.map { $0.copy >= 0.1 ? speed($0.copy) : "—" })
+            line("Power", columns.map { $0.watts > 0 ? "\($0.watts) W" : "—" })
+        }.font(.system(size: 11)).monospacedDigit()
+    }
+    private func line(_ title: String, _ values: [String]) -> some View {
+        GridRow {
+            Text(title)
+            ForEach(Array(values.enumerated()), id: \.offset) { Text($0.element).fontWeight(.semibold) }
+        }
     }
 }
 
@@ -351,14 +475,14 @@ struct PanelView: View {
         VStack(spacing: 6) {
             HStack { Text("🍜 BadNoodle").font(.system(size: 14, weight: .semibold)); Spacer() }
             ForEach(store.reports) { r in
-                Button { open(r.display != nil ? .display : r.powerIn != nil ? .power : .link, r.id) } label: {
+                Button { open(r.sd ? .sd : r.display != nil ? .display : r.powerIn != nil ? .power : .link, r.id) } label: {
                     Row(icon: r.active ? r.icon : "circle.dashed", title: r.place, sub: r.active ? r.subtitle : "",
                         value: r.active ? r.headline : "Empty", health: r.health)
                 }.buttonStyle(Tap(radius: 10)).disabled(!r.active)
             }
             if store.reports.isEmpty { Empty(icon: "questionmark.circle", text: "No USB-C ports found").padding(.bottom, 40) }
             HStack(spacing: 6) {
-                button("Power", "chart.line.uptrend.xyaxis") { open(.power, nil) }
+                button("Power", "bolt.fill") { open(.power, nil) }
                 button("Cables", "cable.connector") { open(.cables, nil) }
                 button("Settings", "gearshape") { open(.settings, nil) }
             }.padding(.top, 4)

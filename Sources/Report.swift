@@ -38,6 +38,8 @@ struct TreeRow {
     var icon: String
     var name: String
     var value = ""
+    var loc: UInt32?            // USB position, to look up more about the device
+    var info = ""
     var warn = false
 }
 
@@ -75,7 +77,7 @@ struct DisplayReport {
 }
 
 enum PinKind: String, CaseIterable {
-    case power = "Power", ground = "Ground", usb2 = "USB 2", usb3 = "USB 3", display = "Display", config = "Config", aux = "Aux", idle = "Idle"
+    case power = "Power", ground = "Ground", usb2 = "USB 2", usb3 = "USB 3", display = "Display", thunderbolt = "Thunderbolt", config = "Config", aux = "Aux", idle = "Idle"
 }
 
 struct PinInfo: Identifiable { var id: String; var kind: PinKind }
@@ -103,7 +105,11 @@ struct PortReport: Identifiable {
     var location = ""           // e.g. left-back, right, magsafe, sd; empty = unknown
     var uuid = ""               // changes with every new connection
     var flaps = 0               // quick reconnects in the last 10 minutes
+    var trafficKeys: [String] = []  // where byte counts for this port come from
+    var allowMBs: Double?       // about the most the link can copy
+    var demoRate: (read: Double, write: Double)?    // sample data only
     var sd = false
+    var sdCard: SDCard?
     var volts: Double?
     var slowCharger = false
     var cableKnown = false
@@ -113,6 +119,7 @@ struct PortReport: Identifiable {
     var chargerName: String?
     var thunderbolt = false
     var tree: [TreeRow] = []
+    var hubTree: [TreeRow] = []  // USB devices behind hubs, when there is no Thunderbolt tree
     var copyName = ""           // drive the copy time belongs to, when it is not obvious
     var headline = "Empty"
     var subtitle = ""
