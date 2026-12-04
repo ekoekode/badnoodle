@@ -37,6 +37,7 @@ struct Boxed: ViewModifier {
 
 struct Chain: View {
     let links: [ChainLink]
+    var tap: ((ChainLink) -> Void)?
     var body: some View {
         HStack(spacing: 0) {
             ForEach(Array(links.enumerated()), id: \.element.id) { i, l in
@@ -57,6 +58,8 @@ struct Chain: View {
                 .frame(maxWidth: .infinity).padding(.vertical, 6)
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(l.weak ? Color.red : .primary.opacity(l.unknown ? 0.35 : 0.14),
                                                                       style: StrokeStyle(lineWidth: l.weak ? 2 : 1, dash: l.unknown ? [3, 3] : [])))
+                .contentShape(Rectangle()).onTapGesture { tap?(l) }
+                .accessibilityAddTraits(tap == nil ? [] : .isButton)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(l.label) \(l.value)\(l.caps.map { ($0.charge ? ", charges" : "") + ($0.data ? ", carries data" : "") } ?? "")\(l.weak ? ", the limit" : "")")
             }
@@ -114,8 +117,8 @@ struct Row: View {
             Group { if icon == "hdmi" { HDMIMark(width: 18) } else { Image(systemName: icon).font(.system(size: 13)) } }
                 .frame(width: 18).foregroundStyle(health.color)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                if !sub.isEmpty { Text(sub).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+                Text(title).font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                if !sub.isEmpty { Text(sub).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 8)
             Text(value).font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(health == .idle ? Color.primary : health.color)

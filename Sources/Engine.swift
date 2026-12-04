@@ -151,7 +151,7 @@ import WhatCableDarwinBackend
         }
         for d in (leaves + hubs).sorted(by: { $0.loc < $1.loc }) {
             let depth = 1 + hubs.filter { $0.loc != d.loc && Link.above($0.loc, d.loc) }.count
-            if d.hub { rows.append(TreeRow(depth: depth, icon: "cable.connector.horizontal", name: L("USB-Hub", "USB hub"))); continue }
+            if d.hub { rows.append(TreeRow(depth: depth, icon: "arrow.triangle.branch", name: L("USB-Hub", "USB hub"))); continue }
             let slow = d.drive && d.bps < 1e9
             rows.append(TreeRow(depth: depth, icon: slow ? "exclamationmark.triangle" : d.drive ? "externaldrive" : "cable.connector",
                                 name: slow ? d.name + L(" · langsam", " · slow") : d.name, value: Fmt.gbps(d.bps / 1e9), warn: slow))
@@ -189,6 +189,14 @@ import WhatCableDarwinBackend
         let listed = devices.filter { !$0.d.isHub }.sorted { $0.d.locationID < $1.d.locationID }
         r.volumes = devices.flatMap(\.volumes)
         r.devices = listed.map { ($0.volumes.isEmpty ? $0.d.displayName : $0.volumes.joined(separator: ", "), Fmt.gbps($0.bps / 1e9)) }
+        r.deviceInfo = listed.map { x in
+            var parts: [String] = []
+            if !x.volumes.isEmpty { parts.append(x.d.displayName) }
+            if let s = x.d.speedRaw, s <= 5 { parts.append(["Low Speed", "Full Speed", "High Speed", "SuperSpeed", "SuperSpeed+", "SuperSpeed+ 20"][Int(s)]) }
+            if let v = x.d.usbVersion, !v.isEmpty { parts.append("USB \(v)") }
+            if let ma = x.d.currentMA, ma > 0 { parts.append("\(ma) mA") }
+            return parts.joined(separator: " · ")
+        }
         // The slowest drive matters most; without drives, the fastest device.
         let drives = devices.filter { !$0.volumes.isEmpty }
         let main = drives.min { $0.bps < $1.bps } ?? devices.max { $0.bps < $1.bps }
@@ -380,6 +388,7 @@ import WhatCableDarwinBackend
             native = (extras.pcie[root] ?? []).filter { !r.volumes.contains($0) }.sorted()
             r.volumes += native
             r.devices += native.map { ($0, "Thunderbolt") }
+            r.deviceInfo += native.map { _ in L("Laufwerk", "Drive") }
         }
         summarize(&r, port: port, main: main.map { ($0.volumes.isEmpty ? $0.d.displayName : $0.volumes.joined(separator: ", "), $0.bps, !$0.volumes.isEmpty) },
                   thunderbolt: r.thunderbolt ? docks.first?.name ?? "" : nil)

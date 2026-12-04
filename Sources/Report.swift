@@ -123,6 +123,7 @@ struct PortReport: Identifiable {
     var offers: [PDOffer] = []
     var volumes: [String] = []
     var devices: [(String, String)] = []
+    var deviceInfo: [String] = []   // a few more words per device, same order
     var dataVerdict: Verdict?
     var dataChain: [ChainLink] = []
     var copyNow: Double?        // seconds for 100 GB

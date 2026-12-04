@@ -6,7 +6,10 @@ import ServiceManagement
 struct Card: View {
     let r: PortReport; let settled: Bool; let left: Bool
     var interactive = false
-    var details: () -> Void = {}
+    var details: (Screen) -> Void = { _ in }
+    var resized: () -> Void = {}
+    var startOpen = false       // for --snapshots
+    @State private var expanded = false
     @State private var state = ""   // "", busy, ok, fail
     func eject() {
         state = "busy"; Eject.busy += 1
@@ -25,6 +28,15 @@ struct Card: View {
     var color: Color { r.health == .idle ? .secondary : r.health.color }
     /// Chain on hover: data when there is a data verdict, otherwise power.
     var links: [ChainLink] { r.dataChain.isEmpty ? r.powerChain : Array(r.dataChain.prefix(3)) }
+    /// The screen the card as a whole belongs to.
+    var main: Screen { r.display != nil ? .display : liveIn != nil ? .power : .link }
+    func screen(_ l: ChainLink) -> Screen {
+        if r.hdmi || l.icon == "display" { return .display }
+        if l.icon == "powerplug" || l.label == "Into Mac" { return .power }
+        return l.label == "Cable" ? .cable : .link
+    }
+    /// Devices below the card's own line; hubs and the dock are not counted.
+    var listed: Int { r.tree.isEmpty ? (r.devices.count > 1 ? r.devices.count : 0) : r.tree.filter { $0.depth > 0 && $0.icon != "arrow.triangle.branch" }.count }
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             // On a desktop the position says nothing, so the card names its port.
@@ -35,8 +47,13 @@ struct Card: View {
                 Text(!settled && r.health == .idle ? L("Erkenne …", "Detecting …") : liveIn.map { Fmt.watts($0) + " in" } ?? r.headline)
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
             }
+            .contentShape(Rectangle()).onTapGesture { details(main) }
             if settled || r.health != .idle {
-                Text(line ?? r.subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                // "Thunderbolt" and the dock's name get a line each; long names wrap.
+                let text = (line ?? r.subtitle).replacingOccurrences(of: "Thunderbolt · ", with: "Thunderbolt\n")
+                Text(text).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .frame(width: text.split(separator: "\n").contains { $0.count > 38 } ? 260 : nil, alignment: .leading)
+                    .contentShape(Rectangle()).onTapGesture { details(main) }
                 if liveIn != nil, let w = r.contractW {
                     Label("\(w) W charger", systemImage: "arrow.down").font(.system(size: 11, weight: .semibold)).labelStyle(.titleAndIcon)
                 } else { PowerLine(r: r) }
@@ -44,10 +61,10 @@ struct Card: View {
             if let n = r.chipNote, n.reading {
                 Label(n.text, systemImage: n.icon).font(.system(size: 11)).foregroundStyle(.secondary)
             }
-            if r.facts?.warnings.isEmpty == false { WarningChip(text: L("Auffälliger Kabelchip", "Odd cable chip")) }
+            if r.facts?.warnings.isEmpty == false { WarningChip(text: L("Auffälliger Kabelchip", "Odd cable chip")).onTapGesture { details(.cable) } }
             if interactive {
                 VStack(alignment: .leading, spacing: 8) {
-                    if links.count > 1 { Chain(links: links) }
+                    if links.count > 1 { Chain(links: links) { details(screen($0)) } }
                     if r.hdmi, let d = r.display {
                         HStack {
                             Label(d.resolution, systemImage: "arrow.up.left.and.arrow.down.right")
@@ -55,30 +72,20 @@ struct Card: View {
                             Spacer(minLength: 4); Label(d.color, systemImage: "paintpalette")
                         }.font(.system(size: 11)).monospacedDigit()
                     }
-                    // Thunderbolt: an indented tree of the dock and what hangs off it.
-                    if !r.tree.isEmpty {
-                        VStack(spacing: 3) {
-                            ForEach(Array(r.tree.prefix(7).enumerated()), id: \.offset) { _, t in
-                                HStack(spacing: 6) {
-                                    Image(systemName: t.icon).frame(width: 14)
-                                    Text(t.name).lineLimit(1)
-                                    Spacer(minLength: 8)
-                                    Text(t.value).monospacedDigit()
-                                }
-                                .fontWeight(t.depth == 0 ? .semibold : .regular)
-                                .foregroundStyle(t.warn ? Color.orange : .primary)
-                                .padding(.leading, CGFloat(min(t.depth, 3)) * 14)
-                            }
-                            if r.tree.count > 7 { Text(L("und \(r.tree.count - 7) weitere", "and \(r.tree.count - 7) more")).foregroundStyle(.secondary) }
-                        }.font(.system(size: 11))
-                    } else if r.devices.count > 1 {
-                        // Several devices behind a hub: each one with its own speed.
-                        VStack(spacing: 1) {
-                            ForEach(Array(r.devices.prefix(6).enumerated()), id: \.offset) { _, d in
-                                HStack { Text(d.0).lineLimit(1); Spacer(minLength: 8); Text(d.1).monospacedDigit() }
-                            }
-                            if r.devices.count > 6 { Text(L("und \(r.devices.count - 6) weitere", "and \(r.devices.count - 6) more")) }
-                        }.font(.system(size: 11)).foregroundStyle(.secondary)
+                    // Closed until asked for: the dock tree, or the devices behind a hub.
+                    if listed > 0 {
+                        Button { expanded.toggle(); resized() } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: expanded ? "chevron.down" : "chevron.right").frame(width: 14)
+                                Text(listed == 1 ? L("1 Gerät", "1 device") : L("\(listed) Geräte", "\(listed) devices"))
+                                Spacer(minLength: 0)
+                            }.font(.system(size: 11, weight: .semibold)).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        if expanded {
+                            if max(r.tree.count, r.tree.isEmpty ? r.devices.count : 0) > 8 {
+                                ScrollView { rows.padding(.trailing, 12) }.frame(height: 160).scrollIndicators(.visible)
+                            } else { rows }
+                        }
                     }
                     // A named drive needs its own line.
                     if !r.copyName.isEmpty, let t = r.copyNow { Label(r.copyName + ": " + duration(t) + " / 100 GB", systemImage: "clock").font(.system(size: 11)).lineLimit(1) }
@@ -93,7 +100,7 @@ struct Card: View {
                                     .help(L("Auswerfen: ", "Eject: ") + r.volumes.joined(separator: ", "))
                             }
                         }
-                        Button(action: details) { Label("Details", systemImage: "chevron.right") }
+                        Button { details(main) } label: { Label("Details", systemImage: "chevron.right") }
                     }.controlSize(.small)
                 }
                 .frame(width: 260).padding(.top, 5)
@@ -101,11 +108,37 @@ struct Card: View {
         }
         .padding(.horizontal, 15).padding(.vertical, 10)
         .modifier(Glass())
+        .onAppear { if startOpen { expanded = true } }
         .fixedSize()
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Overlay.desktop ? .topTrailing : left ? .leading : .trailing)
     }
 }
+extension Card {
+    /// The full list, never cut off. Long names wrap.
+    var rows: some View {
+        VStack(spacing: 4) {
+            if r.tree.isEmpty {
+                ForEach(Array(r.devices.enumerated()), id: \.offset) { _, d in row(nil, d.0, d.1) }
+            } else {
+                ForEach(Array(r.tree.enumerated()), id: \.offset) { _, t in
+                    row(t.icon, t.name, t.value, screen: t.icon == "display" ? .display : .link)
+                        .fontWeight(t.depth == 0 ? .semibold : .regular)
+                        .foregroundStyle(t.warn ? Color.orange : .primary)
+                        .padding(.leading, CGFloat(min(t.depth, 3)) * 14)
+                }
+            }
+        }.font(.system(size: 11))
+    }
+    private func row(_ icon: String?, _ name: String, _ value: String, screen: Screen = .link) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if let icon { Image(systemName: icon).frame(width: 14) }
+            Text(name).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            Text(value).monospacedDigit().fixedSize()
+        }.contentShape(Rectangle()).onTapGesture { details(screen) }
+    }
+}
+
 /// Small glass indicator on the edge: shows where you can hover. Clicks pass through.
 struct Hint: View {
     var hdmi = false, left = true, magsafe = false
@@ -207,7 +240,7 @@ struct Glass: ViewModifier {
         } ?? fallback
     }
     static let size = NSSize(width: 420, height: 440)
-    var details: (Int) -> Void = { _ in }
+    var details: (Int, Screen) -> Void = { _, _ in }
     static func left(_ p: PortReport) -> Bool { !desktop && !p.location.hasPrefix("right") && p.location != "sd" }
     static func frame(_ p: PortReport) -> NSRect? {
         guard let s = screen() else { return nil }
@@ -279,9 +312,19 @@ struct Glass: ViewModifier {
             MainActor.assumeIsolated { self.hide(n) }
         }
     }
+    /// An opened list makes the card taller: keep it on screen.
+    private func refit(_ p: PortReport) {
+        DispatchQueue.main.async { MainActor.assumeIsolated {
+            if Self.desktop { self.stack(); return }
+            guard let w = self.panels[p.id], let host = w.contentView as? CardHost, let target = Self.frame(p), let s = Self.screen() else { return }
+            var origin = target.origin
+            origin.y += max(0, s.frame.minY - (target.midY - host.fittingSize.height / 2))
+            w.setFrame(NSRect(origin: origin, size: Self.size), display: true)
+        } }
+    }
     private var shownAs: [Int: (Bool, Bool)] = [:]
     private func card(for p: PortReport, settled: Bool, left: Bool, interactive: Bool) -> Card {
-        Card(r: p, settled: settled, left: left, interactive: interactive, details: { [weak self] in self?.details(p.id) })
+        Card(r: p, settled: settled, left: left, interactive: interactive, details: { [weak self] s in self?.details(p.id, s) }, resized: { [weak self] in self?.refit(p) })
     }
     /// New figures for cards that are already open; timers and eject state stay.
     func rerender(_ ports: [PortReport]) {
@@ -331,7 +374,7 @@ struct Glass: ViewModifier {
         let host = NSHostingController(rootView: PanelView(store: store, open: { [weak self] s, p in self?.openDetail(s, p) }))
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
-        overlay.details = { [weak self] n in self?.openDetail(self?.ports.first { $0.id == n }?.hdmi == true ? .display : .link, n) }
+        overlay.details = { [weak self] n, screen in self?.openDetail(screen, n) }
         icon()
         listen()
         // Tracks only the mouse position; does not intercept events.

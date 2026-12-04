@@ -6,7 +6,7 @@ enum Sample {
         let wobble = sin(Double(tick) / 3) * 3 - (tick % 40 > 30 && tick % 40 < 35 ? 18 : 0)
         var a = PortReport(id: 1, place: "Left back", active: true, location: "left-back", headline: "480 Mb/s", subtitle: "Swap the cable", health: .warn, icon: "exclamationmark.triangle")
         a.powerOut = PowerFlow(watts: 2.5, live: true, volts: 5.1, amps: 0.49)
-        a.volumes = ["Backup"]; a.devices = [("Backup", "480 Mb/s")]; a.gbps = 0.48
+        a.volumes = ["Backup"]; a.devices = [("Backup", "480 Mb/s")]; a.deviceInfo = ["Sample Portable Drive With A Long Product Name · High Speed · USB 2.1 · 500 mA"]; a.gbps = 0.48
         a.dataVerdict = Verdict(health: .warn, title: "Swap the cable", sub: "10 Gb/s possible, cable 480M")
         a.dataChain = [ChainLink(icon: "laptopcomputer", label: "Mac", value: "40G"), ChainLink(icon: "cable.connector", label: "Cable", value: "480M", weak: true, caps: CableCaps(charge: true, data: true)),
                        ChainLink(icon: "externaldrive", label: "Device", value: "10G"), ChainLink(icon: "waveform.path.ecg", label: "Now", value: "480M")]
@@ -40,6 +40,7 @@ enum Sample {
         d.powerIn = PowerFlow(watts: 96, live: false)
         d.dataChain = [ChainLink(icon: "laptopcomputer", label: "Mac", value: "40G"), ChainLink(icon: "cable.connector", label: "Cable", value: "40G", caps: CableCaps(charge: true, data: true)),
                        ChainLink(icon: "server.rack", label: "Dock", value: "40G")]
+        d.subtitle = "Thunderbolt · Sample Technology Thunderbolt4/USB4 Dock Pro"
         d.tree = MainActor.assumeIsolated { Engine.thunderboltTree([("CalDigit TS4", 0)], speed: 40, usb: [
             (0x0110_0000, "Footage", 1e10, true, false), (0x0120_0000, "Backup", 4.8e8, true, false), (0x0130_0000, "Hub", 4.8e8, false, true),
             (0x0131_0000, "Keyboard", 1.2e7, false, false), (0x0132_0000, "Mouse", 1.2e7, false, false)], display: c.display) }

@@ -89,7 +89,9 @@ struct LinkScreen: View {
         }
         if !r.devices.isEmpty {
             SectionLabel("Devices")
-            ForEach(Array(r.devices.enumerated()), id: \.offset) { Row(icon: "externaldrive", title: $0.element.0, value: $0.element.1) }
+            ForEach(Array(r.devices.enumerated()), id: \.offset) { i, d in
+                Row(icon: "externaldrive", title: d.0, sub: [d.1, i < r.deviceInfo.count ? r.deviceInfo[i] : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+            }
         }
         if let c = r.cable {
             SectionLabel("Cable chip")

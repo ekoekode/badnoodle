@@ -15,6 +15,9 @@ import AppKit
             save(DetailView(store: store, route: route).frame(height: 700), "\(dir)/\(name).png")
         }
         save(PanelView(store: store, open: { _, _ in }), "\(dir)/panel.png")
+        for (i, r) in Sample.reports().enumerated() where !r.tree.isEmpty {
+            save(Card(r: r, settled: true, left: true, interactive: true, startOpen: true).frame(width: 340, height: 460), "\(dir)/card\(i)-open.png")
+        }
         for (i, r) in Sample.reports().enumerated() {
             for hover in [false, true] {
                 save(Card(r: r, settled: true, left: true, interactive: hover).frame(width: 340, height: 280), "\(dir)/card\(i)-\(hover ? "large" : "small").png")
