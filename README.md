@@ -2,7 +2,7 @@
 
 Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-C and MagSafe cable is really doing, plus what the HDMI port is showing.
 
-**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.5.19-beta)**
+**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.5.20-beta)**
 
 > Early beta: port reading checked on one MacBook Pro; much else only with sample data. The app is not notarized, so on first launch open
 > System Settings → Privacy & Security and choose Open Anyway.
@@ -16,10 +16,11 @@ Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-
 | HDMI | The screen's mode, marked with an HDMI-shaped icon. |
 | Desktop Macs | Cards stack under the menu bar and name their port. No edge markers. |
 | Updates | Optional daily check. One click downloads, installs and restarts. |
-| Settings | Menu bar icon (six noodle bowls), startup, edge markers, refresh interval, updates, diagnostics and credits, in one tab. |
+| Settings | Menu bar icon (six noodle bowls), startup, edge markers, refresh interval, updates, diagnostics and credits, on one page. |
+| Window | A glass sidebar: Devices, Cables, Data and Power, then SD card and Display, with Settings at the bottom. |
 | Menu panel | One line per port. Right-click for the menu. |
 | Charge and data | The cable box marks ⚡ charge and ⇄ data: lit when seen in use or stated by the cable's chip, dim when not confirmed. |
-| Link | Where the bottleneck is, what a better cable would save, and live read and write speed for drives and network adapters. |
+| Data | Where the bottleneck is, what a better cable would save, and live read and write speed for drives and network adapters. |
 | Devices | What is connected, as a tree with hubs and docks. |
 | SD card | Card name, slot speed and mode, used and free space. |
 | Power | Live watts, voltages the charger offers, dips. |
@@ -73,7 +74,7 @@ BadNoodle.app/Contents/MacOS/BadNoodle --demo-data --demo
 1. Run `BadNoodle.app/Contents/MacOS/BadNoodle --dump` with things plugged in. It prints what the app reads on each port.
 2. Plug in: a charger (USB-C and MagSafe), a slow and a fast cable with a drive, a dock, a display.
 3. Check each speed and wattage against what you know about the hardware.
-4. Plug in a cable with a chip, then unplug and replug it twice quickly: it should appear on the Cables tab and be flagged.
+4. Plug in a cable with a chip, then unplug and replug it twice quickly: it should appear on the Cables page and be flagged.
 
 ## Credits
 

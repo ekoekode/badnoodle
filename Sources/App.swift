@@ -530,8 +530,8 @@ struct Glass: ViewModifier {
             let host = NSHostingController(rootView: DetailView(store: store, route: route))
             host.sizingOptions = []     // the height is set by fit(height:), not by SwiftUI
             let w = NSWindow(contentViewController: host)
-            w.title = "BadNoodle"; w.styleMask = [.titled, .closable, .miniaturizable]
-            w.setContentSize(NSSize(width: 380, height: 600)); w.isReleasedWhenClosed = false; w.center()
+            w.title = "BadNoodle"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+            w.setContentSize(NSSize(width: DetailView.width, height: Self.tallest)); w.isReleasedWhenClosed = false; w.center()
             window = w
             route.fit = { [weak self] h in DispatchQueue.main.async { MainActor.assumeIsolated { self?.fit(height: h) } } }
         }
@@ -543,9 +543,9 @@ struct Glass: ViewModifier {
     /// The window follows its content up to the tallest size, then the content scrolls. The title bar stays put.
     func fit(height: CGFloat) {
         guard let w = window else { return }
-        let h = min(Self.tallest, ceil(height)), old = w.frame
+        let h = max(DetailView.shortest, min(Self.tallest, ceil(height))), old = w.frame
         guard abs(w.contentRect(forFrameRect: old).height - h) > 0.5 else { return }
-        var f = w.frameRect(forContentRect: NSRect(x: 0, y: 0, width: 380, height: h))
+        var f = w.frameRect(forContentRect: NSRect(x: 0, y: 0, width: DetailView.width, height: h))
         f.origin = NSPoint(x: old.minX, y: old.maxY - f.height)
         w.setFrame(f, display: true, animate: false)
     }

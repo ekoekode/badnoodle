@@ -3,7 +3,7 @@ import Charts
 import AppKit
 
 enum Screen: String, CaseIterable, Identifiable {
-    case link = "Link", cable = "Cables", power = "Power", device = "Devices", sd = "SD card", display = "Display", settings = "Settings"
+    case device = "Devices", cable = "Cables", link = "Data", power = "Power", sd = "SD card", display = "Display", settings = "Settings"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -73,21 +73,49 @@ struct DetailView: View {
         }
     }
 
-    private func tabs(_ group: [Screen]) -> some View {
-        Picker("Screen", selection: Binding<Screen?>(get: { group.contains(route.screen) ? route.screen : nil }, set: { if let s = $0 { route.screen = s } })) {
-            ForEach(group) { Image(systemName: $0.icon).help($0.rawValue).accessibilityLabel($0.rawValue).tag(Screen?.some($0)) }
-        }.pickerStyle(.segmented).labelsHidden().fixedSize()
+    static let side: CGFloat = 170, page: CGFloat = 380
+    static var width: CGFloat { side + page }
+    /// Short enough pages still leave room for the whole sidebar.
+    static let shortest: CGFloat = 340
+
+    /// Two named groups at the top, settings at the bottom.
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            heading(L("USB-C und Thunderbolt", "USB-C and Thunderbolt"))
+            ForEach([Screen.device, .cable, .link, .power]) { entry($0) }
+            heading(L("Karte und Bildschirm", "Card and screen")).padding(.top, 12)
+            ForEach([Screen.sd, .display]) { entry($0) }
+            Spacer(minLength: 12)
+            entry(.settings)
+        }
+        .padding(.horizontal, 8).padding(.top, 40).padding(.bottom, 10)
+        .frame(width: Self.side).frame(maxHeight: .infinity)
+        .background(SidebarGlass())
     }
+    private func heading(_ text: String) -> some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.bottom, 2)
+    }
+    private func entry(_ s: Screen) -> some View {
+        let on = route.screen == s
+        return Button { route.screen = s } label: {
+            HStack(spacing: 8) {
+                Image(systemName: s.icon).frame(width: 18)
+                Text(s.rawValue)
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 13, weight: on ? .semibold : .regular))
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 8).fill(.primary.opacity(on ? 0.13 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+
     var body: some View {
+        HStack(spacing: 0) {
+        sidebar
         VStack(spacing: 10) {
             VStack(spacing: 10) {
-            // Three groups: the USB-C pages, the card slot and screen, and settings on its own.
-            HStack(spacing: 0) {
-                tabs([.link, .cable, .power, .device])
-                Spacer(minLength: 8)
-                tabs([.sd, .display])
-                tabs([.settings]).padding(.leading, 8)
-            }
             HStack {
                 Text(route.screen.rawValue).font(.system(size: 17, weight: .bold))
                 Spacer()
@@ -116,11 +144,24 @@ struct DetailView: View {
                 }.padding(.horizontal, 14).padding(.bottom, 8).tall("body")
             }
         }
-        // Side padding sits inside, so the scroll bar runs along the window's edge.
-        .padding(.vertical, 14).frame(width: 380).frame(maxHeight: .infinity, alignment: .top)
-        // 14 padding above and below, 10 between the header and the content.
-        .onPreferenceChange(Tall.self) { h in if let a = h["head"], let b = h["body"] { route.fit(a + b + 38) } }
+        // Side padding sits inside, so the scroll bar runs along the window's edge. The top clears the title bar.
+        .padding(.top, 34).padding(.bottom, 14).frame(width: Self.page).frame(maxHeight: .infinity, alignment: .top)
+        .background(Color(nsColor: .windowBackgroundColor))
+        }
+        .ignoresSafeArea()
+        // 34 above, 14 below, 10 between the header and the content.
+        .onPreferenceChange(Tall.self) { h in if let a = h["head"], let b = h["body"] { route.fit(a + b + 58) } }
     }
+}
+
+/// The system's see-through sidebar material.
+struct SidebarGlass: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = .sidebar; v.blendingMode = .behindWindow; v.state = .active
+        return v
+    }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) {}
 }
 
 struct Empty: View {
