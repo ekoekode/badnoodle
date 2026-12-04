@@ -2,7 +2,7 @@
 
 Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-C and MagSafe cable is really doing, plus what the HDMI port is showing.
 
-**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.5.5-beta)**
+**[Website](https://ekoekode.github.io/badnoodle/)** · **[Download the beta](https://github.com/ekoekode/badnoodle/releases/tag/v0.5.7-beta)**
 
 > Early beta: port reading checked on one MacBook Pro; much else only with sample data. The app is not notarized, so on first launch open
 > System Settings → Privacy & Security and choose Open Anyway.
@@ -24,12 +24,12 @@ Find the bad noodle in your drawer. A Mac menu bar app that shows what each USB-
 | Display | Resolution, refresh and link bandwidth. |
 | Cable details | Type, speed and power rating, certification, known brands, chip warnings, why a chip was not read, and the charger's name. |
 | Cable check | Pin map, plug side, liquid, port health. |
-| My cables | A record for each cable you save. |
+| My cables | A record for each cable with a chip, plus a connection log. |
 
 ## How it reads
 
 One reader (the WhatCable engine, plus port position, drive names and the SD slot). It runs when macOS reports a change, every
-second while something is on screen or a cable has just been plugged in, and every 10 seconds while a known or saved cable is
+second while something is on screen or a cable has just been plugged in, and every 10 seconds while a known or remembered cable is
 connected (choose 5, 10, 30 or 60 seconds, or only on changes, in Settings). Otherwise it does not run.
 
 ## Build
@@ -54,7 +54,7 @@ BadNoodle.app/Contents/MacOS/BadNoodle --demo-data --demo
 
 - Live watts per port need an M3 or newer chip. Otherwise the agreed limit is shown, marked "up to".
 - Live watts into the Mac are shown only when one charger is connected.
-- Two identical cable models cannot be told apart. Cables without a chip cannot be saved.
+- Two identical cable models cannot be told apart. Cables without a chip cannot be remembered; they only appear in the log, by port.
 - The MagSafe pin picture is a reference drawing, not a measurement.
 - Behind a hub or dock, only the cable between the Mac and the hub can be identified. Devices show their own link speed.
 - HDMI cables have no chip the Mac can read; only the screen mode is shown.
@@ -72,7 +72,7 @@ BadNoodle.app/Contents/MacOS/BadNoodle --demo-data --demo
 1. Run `BadNoodle.app/Contents/MacOS/BadNoodle --dump` with things plugged in. It prints what the app reads on each port.
 2. Plug in: a charger (USB-C and MagSafe), a slow and a fast cable with a drive, a dock, a display.
 3. Check each speed and wattage against what you know about the hardware.
-4. Save a cable, unplug it, plug it in again.
+4. Plug in a cable with a chip, then unplug and replug it twice quickly: it should appear under My cables and be flagged.
 
 ## Credits
 

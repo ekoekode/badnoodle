@@ -10,7 +10,6 @@ struct Card: View {
     var resized: () -> Void = {}
     var startOpen = false       // for --snapshots
     @State private var expanded = false
-    @State private var over = false
     @State private var state = ""   // "", busy, ok, fail
     func eject() {
         state = "busy"; Eject.busy += 1
@@ -48,13 +47,13 @@ struct Card: View {
                 Text(!settled && r.health == .idle ? L("Erkenne …", "Detecting …") : liveIn.map { Fmt.watts($0) + " in" } ?? r.headline)
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
             }
-            .tappable { details(main) }
+            .contentShape(Rectangle()).onTapGesture { details(main) }
             if settled || r.health != .idle {
                 // "Thunderbolt" and the dock's name get a line each; long names wrap.
                 let text = (line ?? r.subtitle).replacingOccurrences(of: "Thunderbolt · ", with: "Thunderbolt\n")
                 Text(text).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .frame(width: text.split(separator: "\n").contains { $0.count > 38 } ? 260 : nil, alignment: .leading)
-                    .tappable { details(main) }
+                    .contentShape(Rectangle()).onTapGesture { details(main) }
                 if liveIn != nil, let w = r.contractW {
                     Label("\(w) W charger", systemImage: "arrow.down").font(.system(size: 11, weight: .semibold)).labelStyle(.titleAndIcon)
                 } else { PowerLine(r: r) }
@@ -62,7 +61,8 @@ struct Card: View {
             if let n = r.chipNote, n.reading {
                 Label(n.text, systemImage: n.icon).font(.system(size: 11)).foregroundStyle(.secondary)
             }
-            if r.facts?.warnings.isEmpty == false { WarningChip(text: L("Auffälliger Kabelchip", "Odd cable chip")).tappable { details(.cable) } }
+            if r.flaps > 1 { WarningChip(text: L("\(r.flaps)× kurz getrennt", "Reconnected \(r.flaps)× in 10 min")).onTapGesture { details(.link) } }
+            if r.facts?.warnings.isEmpty == false { WarningChip(text: L("Auffälliger Kabelchip", "Odd cable chip")).onTapGesture { details(.cable) } }
             if interactive {
                 VStack(alignment: .leading, spacing: 8) {
                     if links.count > 1 { Chain(links: links) { details(screen($0)) } }
@@ -80,8 +80,8 @@ struct Card: View {
                                 Image(systemName: expanded ? "chevron.down" : "chevron.right").frame(width: 14)
                                 Text(listed == 1 ? L("1 Gerät", "1 device") : L("\(listed) Geräte", "\(listed) devices"))
                                 Spacer(minLength: 0)
-                            }.font(.system(size: 11, weight: .semibold)).padding(.vertical, 3)
-                        }.buttonStyle(Tap(radius: 6))
+                            }.font(.system(size: 11, weight: .semibold)).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
                         if expanded {
                             if max(r.tree.count, r.tree.isEmpty ? r.devices.count : 0) > 8 {
                                 ScrollView { rows.padding(.trailing, 12) }.frame(height: 160).scrollIndicators(.visible)
@@ -109,10 +109,6 @@ struct Card: View {
         }
         .padding(.horizontal, 15).padding(.vertical, 10)
         .modifier(Glass())
-        // The card under the pointer gets an even outline all round.
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.accentColor.opacity(over ? 0.9 : 0), lineWidth: 1.5))
-        .animation(.easeOut(duration: 0.15), value: over)
-        .onHover { over = interactive && $0 }
         .onAppear { if startOpen { expanded = true } }
         .fixedSize()
         .padding(14)
@@ -140,14 +136,14 @@ extension Card {
             if let icon { Image(systemName: icon).frame(width: 14) }
             Text(name).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             Text(value).monospacedDigit().fixedSize()
-        }.padding(.vertical, 2).tappable(radius: 6) { details(screen) }
+        }.contentShape(Rectangle()).onTapGesture { details(screen) }
     }
 }
 
 /// Small glass indicator on the edge: shows where you can hover. Clicks pass through.
 struct Hint: View {
     var hdmi = false, left = true, magsafe = false, on = false
-    private var fill: AnyShapeStyle { on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.regularMaterial) }
+    private var fill: AnyShapeStyle { on ? AnyShapeStyle(Color.green) : AnyShapeStyle(.regularMaterial) }
     var body: some View {
         if hdmi {
             // The plug outline upright, its cut corners pointing away from the edge.
@@ -178,7 +174,7 @@ struct Hint: View {
         // Outlined in light and dark so it stays visible on any background.
         .overlay(Capsule().strokeBorder(.white.opacity(0.45), lineWidth: 0.5).padding(0.5))
         .overlay(Capsule().strokeBorder(.black.opacity(0.22), lineWidth: 0.5))
-        .overlay(Capsule().fill(Color.accentColor.opacity(on ? 1 : 0)))
+        .overlay(Capsule().fill(Color.green.opacity(on ? 1 : 0)))
         .shadow(color: .black.opacity(0.25), radius: 1.5)
         .frame(width: 6, height: 40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -410,6 +406,12 @@ struct Glass: ViewModifier {
         NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
             MainActor.assumeIsolated { self?.mouse(NSEvent.mouseLocation) }
         }
+        // The monitor above only hears other apps. While BadNoodle is in front (its window or panel is open), look at the pointer instead.
+        for (name, front) in [(NSApplication.didBecomeActiveNotification, true), (NSApplication.didResignActiveNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.follow(front) }
+            }
+        }
         // Reads happen on events; this first one is the baseline.
         read()
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--demo") }) {
@@ -456,8 +458,8 @@ struct Glass: ViewModifier {
         next = t
     }
 
-    func apply(_ now: [PortReport]) {
-        store.update(now)
+    func apply(_ read: [PortReport]) {
+        let now = store.update(read)
         // For 8 s after plugging in, the card follows along; later changes only show in cards already open.
         var visible = now
         // A port that is gone altogether (HDMI can vanish when unplugged) takes its card with it.
@@ -480,7 +482,7 @@ struct Glass: ViewModifier {
             // macOS reads the cable chip about 5 to 6 s after plugging in; until then say so, not "none".
             if age < 6, visible[i].chipNote != nil { visible[i].chipNote = ChipNote(icon: "hourglass", text: L("Kabelchip wird gelesen …", "Reading cable chip…"), reading: true) }
             let v = visible[i]
-            let key = "\(v.headline)|\(v.subtitle)|\(v.health)|\(v.contractW ?? 0)|\(settled || v.health != .idle)|\(v.chipNote?.reading == true)|\(v.facts?.warnings.count ?? 0)"
+            let key = "\(v.headline)|\(v.subtitle)|\(v.health)|\(v.contractW ?? 0)|\(settled || v.health != .idle)|\(v.chipNote?.reading == true)|\(v.facts?.warnings.count ?? 0)|\(v.flaps)"
             if shown[p.id] != key, !held.contains(p.id) { shown[p.id] = key; overlay.show(v, settled: settled) }
             if age > 8 { connectedAt[p.id] = nil }
         }
@@ -572,7 +574,9 @@ struct Glass: ViewModifier {
         }
         let ws = NSWorkspace.shared.notificationCenter
         for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didWakeNotification] {
-            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.soon() } }
+            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if n == NSWorkspace.didWakeNotification { self?.store.woke() }; self?.soon() }
+            }
         }
     }
     func watch(_ service: io_service_t) {
@@ -597,6 +601,14 @@ struct Glass: ViewModifier {
         let img = MenuIcon.current.image(slow: slow)
         img.accessibilityDescription = slow ? L("BadNoodle: langsame Verbindung", "BadNoodle: slow connection") : "BadNoodle"
         item.button?.image = img
+    }
+    private var frontPoll: Timer?
+    private func follow(_ front: Bool) {
+        frontPoll?.invalidate(); frontPoll = nil
+        guard front else { return }
+        let t = Timer(timeInterval: 0.15, repeats: true) { _ in MainActor.assumeIsolated { self.mouse(NSEvent.mouseLocation) } }
+        t.tolerance = 0.05; RunLoop.main.add(t, forMode: .common)
+        frontPoll = t
     }
     var dwell: (port: Int, timer: Timer)?
     var held: Set<Int> = []

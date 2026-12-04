@@ -25,21 +25,33 @@ struct SavedCable: Codable, Identifiable {
     @Published var cables: [SavedCable] = []
 
     private let file: URL?
-    private var using: [Int: String] = [:]          // port -> cable key currently plugged
-    private var unplugged: [Int: (String, Date)] = [:]
+    let logFile: URL?
+    private struct Port { var place = "", uuid = "", active = false; var key: String?; var before: String?; var gone: Date?; var flaps: [Date] = [] }
+    private var ports: [Int: Port] = [:]
+    private var started = false                     // what is plugged in at launch is not a new connection
+    private var quietUntil = Date.distantPast       // after sleep, ports come back on their own
 
     init(persist: Bool = true) {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("BadNoodle")
         file = persist ? dir?.appendingPathComponent("cables.json") : nil
+        logFile = persist ? dir?.appendingPathComponent("connections.log") : nil
         if let file, let d = try? Data(contentsOf: file), let c = try? JSONDecoder().decode([SavedCable].self, from: d) { cables = c }
     }
+    func woke() { quietUntil = Date().addingTimeInterval(10) }
 
-    func update(_ new: [PortReport], now: Date = Date()) {
-        for r in new {
+    /// Returns the reports with each port's recent quick reconnects filled in.
+    @discardableResult func update(_ new: [PortReport], now: Date = Date()) -> [PortReport] {
+        var out = new
+        for (i, r) in new.enumerated() {
             sample(r, now)
             track(r, now)
+            out[i].flaps = ports[r.id]?.flaps.filter { now.timeIntervalSince($0) < 600 }.count ?? 0
         }
-        reports = new
+        // A port that vanished altogether (HDMI can) counts as unplugged.
+        for (n, p) in ports where p.active && !new.contains(where: { $0.id == n }) { unplug(n, now) }
+        started = true
+        reports = out
+        return out
     }
 
     private func sample(_ r: PortReport, _ now: Date) {
@@ -61,19 +73,38 @@ struct SavedCable: Codable, Identifiable {
     }
     private func log(_ port: Int, _ e: PowerEvent) { events[port] = Array(([e] + (events[port] ?? [])).prefix(20)) }
 
-    /// Only cables the user saved are followed.
+    private func unplug(_ n: Int, _ now: Date) {
+        ports[n]?.active = false; ports[n]?.gone = now
+        write(now, ports[n]?.place ?? "", "Disconnected")
+    }
+    /// Every connection is logged and every cable with a chip is remembered.
     private func track(_ r: PortReport, _ now: Date) {
-        let key = r.active ? r.cable?.key : nil
-        if using[r.id] != key {
-            if let gone = using[r.id] { unplugged[r.id] = (gone, now) }
-            using[r.id] = key
-            if let key, let i = cables.firstIndex(where: { $0.id == key }) {
-                // Back on the same port within 5 s counts as a dropout, not a new use.
-                if let u = unplugged[r.id], u.0 == key, now.timeIntervalSince(u.1) < 5 { cables[i].drops += 1 }
-                else { cables[i].uses += 1; cables[i].speeds = Array((cables[i].speeds + [0]).suffix(20)) }
-                save()
+        var p = ports[r.id] ?? Port()
+        p.place = r.place
+        if r.active, !p.active || p.uuid != r.uuid {
+            // Back within 5 s, or swapped between two reads: a quick reconnect.
+            let quick = started && now > quietUntil && (p.active || p.gone.map { now.timeIntervalSince($0) < 5 } == true)
+            let last = p.key ?? p.before
+            if quick {
+                p.flaps = p.flaps.filter { now.timeIntervalSince($0) < 600 } + [now]
+                if let i = cables.firstIndex(where: { $0.id == last }) { cables[i].drops += 1; save() }
+                log(r.id, PowerEvent(time: now, title: "Quick reconnect", value: "", health: .warn))
             }
+            if started { write(now, r.place, quick ? "Quick reconnect" : "Connected", cables.first { quick && $0.id == last }?.name ?? "") }
+            p.active = true; p.uuid = r.uuid; p.key = nil; p.before = quick ? last : nil
+        } else if !r.active, p.active {
+            ports[r.id] = p; unplug(r.id, now); return
         }
+        // The chip is read a few seconds after plugging in.
+        if r.active, let id = r.cable, p.key != id.key {
+            p.key = id.key
+            if let i = cables.firstIndex(where: { $0.id == id.key }) {
+                if p.before != id.key { cables[i].uses += 1; cables[i].speeds = Array((cables[i].speeds + [0]).suffix(20)); save() }
+            } else { add(id, now: now) }
+            write(now, r.place, "Cable", "\(cables.first { $0.id == id.key }?.name ?? id.maker), \(id.rating)")
+        }
+        ports[r.id] = p
+        let key = r.active ? p.key : nil
         guard let key, let i = cables.firstIndex(where: { $0.id == key }) else { return }
         var c = cables[i]
         if let id = r.cable, id.proved { c.rating = id.rating }
@@ -86,11 +117,25 @@ struct SavedCable: Codable, Identifiable {
     }
 
     func isSaved(_ c: CableID) -> Bool { cables.contains { $0.id == c.key } }
-    func add(_ c: CableID, port: Int) {
-        guard !isSaved(c) else { return }
-        cables.insert(SavedCable(id: c.key, name: "\(c.maker) cable", maker: c.maker, rating: c.rating, firstSeen: Date(), lastSeen: Date(), uses: 1), at: 0)
-        using[port] = c.key
+    private func add(_ c: CableID, now: Date) {
+        cables.insert(SavedCable(id: c.key, name: "\(c.maker) cable", maker: c.maker, rating: c.rating, firstSeen: now, lastSeen: now, uses: 1), at: 0)
         save()
+    }
+    /// One tab-separated line per event; at 1 MB the file is set aside and a new one started.
+    private func write(_ now: Date, _ place: String, _ event: String, _ detail: String = "") {
+        guard let logFile else { return }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: logFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let size = (try? fm.attributesOfItem(atPath: logFile.path))?[.size] as? Int, size > 1_000_000 {
+            let old = logFile.deletingLastPathComponent().appendingPathComponent("connections.old.log")
+            try? fm.removeItem(at: old); try? fm.moveItem(at: logFile, to: old)
+        }
+        if !fm.fileExists(atPath: logFile.path) { fm.createFile(atPath: logFile.path, contents: nil) }
+        guard let h = try? FileHandle(forWritingTo: logFile) else { return }
+        defer { try? h.close() }
+        _ = try? h.seekToEnd()
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        try? h.write(contentsOf: Data("\(f.string(from: now))\t\(place)\t\(event)\t\(detail)\n".utf8))
     }
     func rename(_ id: String, _ name: String) { if let i = cables.firstIndex(where: { $0.id == id }) { cables[i].name = name; save() } }
     func delete(_ id: String) { cables.removeAll { $0.id == id }; save() }

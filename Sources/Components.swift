@@ -35,7 +35,7 @@ struct Boxed: ViewModifier {
     func body(content: Content) -> some View { content.overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color, lineWidth: width)) }
 }
 
-/// Everything clickable lights up under the pointer and dips when pressed.
+/// The chain boxes (and the menu panel's port rows) light up under the pointer and dip when pressed.
 struct Tap: ButtonStyle {
     var radius: CGFloat = 8
     func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, radius: radius) }
@@ -49,7 +49,6 @@ struct Tap: ButtonStyle {
             configuration.label
                 .contentShape(Rectangle())
                 .background(RoundedRectangle(cornerRadius: radius).fill(Color.accentColor.opacity(!enabled ? 0 : down ? 0.32 : over ? 0.16 : 0)))
-                .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.accentColor.opacity(enabled && over ? 0.7 : 0)))
                 .scaleEffect(down ? 0.95 : 1)
                 .animation(.easeOut(duration: 0.12), value: down)
                 .animation(.easeOut(duration: 0.12), value: over)

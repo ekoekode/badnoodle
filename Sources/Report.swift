@@ -102,6 +102,7 @@ struct PortReport: Identifiable {
     var active = false
     var location = ""           // e.g. left-back, right, magsafe, sd; empty = unknown
     var uuid = ""               // changes with every new connection
+    var flaps = 0               // quick reconnects in the last 10 minutes
     var sd = false
     var volts: Double?
     var slowCharger = false

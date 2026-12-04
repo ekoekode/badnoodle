@@ -44,6 +44,10 @@ struct SettingsScreen: View {
              Binding(get: { daily }, set: { daily = $0; Update.enabled = $0; Update.schedule() }))
         row("BadNoodle \(Delegate.version)", L("Jetzt suchen", "Check Now")) { Update.check(manual: true) }
         SectionLabel(L("Info", "About"))
+        row(L("Verbindungsprotokoll", "Connection log"), L("Öffnen", "Open")) {
+            if let f = app?.store.logFile, FileManager.default.fileExists(atPath: f.path) { NSWorkspace.shared.open(f) }
+            else { NSSound.beep() }
+        }
         row(L("Diagnose für Fehlerberichte", "Diagnostics for bug reports"), L("Kopieren", "Copy")) { app?.copyDiagnostics() }
         row(L("Mitwirkende und Lizenzen", "Credits and licenses"), L("Anzeigen", "Show")) { app?.about() }
         row("BadNoodle", L("Beenden", "Quit")) { NSApp.terminate(nil) }

@@ -8,7 +8,6 @@ import AppKit
         let store = Store(persist: false)
         let start = Date().addingTimeInterval(-90)
         for t in 0..<90 { store.update(Sample.reports(tick: t), now: start.addingTimeInterval(Double(t))) }
-        store.add(Sample.reports()[1].cable!, port: 1)
         let route = Route()
         for (name, screen, port) in [("link", Screen.link, 1), ("power", .power, 101), ("display", .display, 3), ("cable", .cable, 1), ("cables", .cables, 1), ("settings", .settings, 1)] {
             route.screen = screen; route.port = port

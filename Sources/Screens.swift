@@ -89,6 +89,7 @@ struct LinkScreen: View {
     let r: PortReport
     @ObservedObject var store: Store
     var body: some View {
+        if r.flaps > 1 { WarningChip(text: "Reconnected \(r.flaps)× in 10 min. Try another cable.").frame(maxWidth: .infinity, alignment: .leading) }
         VerdictBanner(v: r.dataVerdict ?? r.powerVerdict ?? Verdict(health: r.health, title: r.headline, sub: r.subtitle))
         if !r.dataChain.isEmpty { SectionLabel("Data"); Chain(links: r.dataChain) }
         if let now = r.copyNow, let best = r.copyBest, now > 0 {
@@ -110,7 +111,6 @@ struct LinkScreen: View {
         if let c = r.cable {
             SectionLabel("Cable chip")
             Row(icon: "cable.connector", title: c.maker, sub: c.rating)
-            if !store.isSaved(c) { Button("Save this cable") { store.add(c, port: r.id) }.frame(maxWidth: .infinity, alignment: .leading) }
         }
     }
     func bar(_ label: String, _ s: Double, _ max: Double, _ color: Color) -> some View {
@@ -305,13 +305,7 @@ struct PinMap: View {
 struct CablesScreen: View {
     @ObservedObject var store: Store
     var body: some View {
-        ForEach(store.reports.filter { $0.active && $0.cable.map { !store.isSaved($0) } ?? false }) { r in
-            HStack {
-                Row(icon: "plus.circle", title: "Cable on \(r.place)", sub: r.cable!.rating)
-                Button("Save") { store.add(r.cable!, port: r.id) }
-            }
-        }
-        if store.cables.isEmpty { Empty(icon: "cable.connector", text: "No saved cables yet") }
+        if store.cables.isEmpty { Empty(icon: "cable.connector", text: "No cables with a chip seen yet") }
         ForEach(store.cables) { CableCard(c: $0, store: store) }
         if !store.cables.isEmpty { Text("Identical models share one record").font(.system(size: 11)).foregroundStyle(.secondary) }
     }
@@ -342,6 +336,7 @@ struct CableCard: View {
                 Tile(icon: "bolt.slash", label: "Drops", value: "\(c.drops)", health: c.drops > 0 ? .warn : .idle)
                 Tile(icon: "bolt", label: "Peak", value: c.peakW > 0 ? "\(c.peakW) W" : "—")
             }
+            if c.drops > 1 { WarningChip(text: "Has dropped out \(c.drops) times") }
             Text(c.rating).font(.system(size: 11)).foregroundStyle(.secondary)
         }
         .padding(10).modifier(Boxed())
