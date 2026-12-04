@@ -146,7 +146,7 @@ struct LinkScreen: View {
             Bar(label: "Now", value: now, max: now, text: duration(now), color: .orange)
             Bar(label: "Better cable", value: best, max: now, text: duration(best), color: .green)
         }
-        if let t = store.traffic[r.id], let last = t.last { Throughput(points: t, last: last, allow: r.allowMBs) }
+        if let t = store.traffic[r.id], let last = t.last { Throughput(points: t, last: last, allow: r.allowMBs, top: store.top[r.id] ?? 0) }
         if !r.powerChain.isEmpty {
             SectionLabel("Power", icon: "bolt.fill", color: .green)
             if r.dataVerdict != nil, let v = r.powerVerdict, v.health == .warn { VerdictBanner(v: v) }
@@ -174,23 +174,30 @@ struct Bar: View {
 }
 
 func speed(_ mbs: Double) -> String {
-    mbs >= 1000 ? String(format: "%.1f GB/s", mbs / 1000) : mbs >= 10 || mbs == 0 ? "\(Int(mbs.rounded())) MB/s" : String(format: "%.1f MB/s", mbs)
+    // Idle drives still move a few kilobytes: say so instead of rounding to nothing.
+    if mbs > 0 && mbs < 1 { return "\(max(1, Int((mbs * 1000).rounded()))) KB/s" }
+    return mbs >= 1000 ? String(format: "%.1f GB/s", mbs / 1000) : mbs >= 10 || mbs == 0 ? "\(Int(mbs.rounded())) MB/s" : String(format: "%.1f MB/s", mbs)
 }
 
 /// What is moving right now (bars) and over the last two minutes (graph).
 struct Throughput: View {
-    let points: [TrafficPoint], last: TrafficPoint, allow: Double?
+    let points: [TrafficPoint], last: TrafficPoint, allow: Double?, top: Double
     var body: some View {
-        let peak = points.map { Swift.max($0.read, $0.write) }.max() ?? 0
+        let peak = Swift.max(top, points.map { Swift.max($0.read, $0.write) }.max() ?? 0)
         // The bars are measured against what the link allows; without that, against the fastest seen.
         let full = Swift.max(allow ?? 0, peak, 1)
         SectionLabel("Data moving now")
         Bar(label: "Read", value: last.read, max: full, text: speed(last.read), color: .blue)
         Bar(label: "Write", value: last.write, max: full, text: speed(last.write), color: .purple)
-        Text((allow.map { "Full bar = about \(speed($0)), the most this link allows" } ?? "Full bar = the fastest seen") + " · peak \(speed(peak))")
+        Text((allow.map { "Full bar = about \(speed($0)), the most this link allows" } ?? "Full bar = the fastest seen"))
             .font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         if points.count > 1 {
             Chart {
+                // The highest speed clocked since plugging in stays marked after it scrolls off.
+                if peak > 0 {
+                    RuleMark(y: .value("MB/s", peak)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(.primary.opacity(0.6))
+                        .annotation(position: .top, alignment: .leading, spacing: 2) { Text("Highest \(speed(peak))").font(.system(size: 10, weight: .semibold)) }
+                }
                 ForEach(points) { p in
                     LineMark(x: .value("Time", p.time), y: .value("MB/s", p.read)).foregroundStyle(by: .value("Direction", "Read"))
                     LineMark(x: .value("Time", p.time), y: .value("MB/s", p.write)).foregroundStyle(by: .value("Direction", "Write"))
@@ -198,8 +205,10 @@ struct Throughput: View {
             }
             .chartForegroundStyleScale(["Read": Color.blue, "Write": Color.purple])
             .chartYAxisLabel("MB/s")
+            // At least 1 MB/s tall, so background chatter doesn't look like a busy link.
+            .chartYScale(domain: 0...Swift.max(1, peak * 1.2))
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) { AxisGridLine(); AxisValueLabel(format: .dateTime.minute().second()) } }
-            .frame(height: 130).accessibilityLabel("Read and write speed over the last two minutes")
+            .frame(height: 140).accessibilityLabel("Read and write speed over the last two minutes, highest \(speed(peak))")
         }
     }
 }
@@ -497,7 +506,7 @@ struct CableCard: View {
                 Text("Best").gridColumnAlignment(.leading)
                 ForEach(["Session", "30 days", "Lifetime"], id: \.self) { Text($0).frame(maxWidth: .infinity, alignment: .trailing) }
             }.foregroundStyle(.secondary)
-            line("Data speed", columns.map { $0.copy >= 0.1 ? speed($0.copy) : "—" })
+            line("Data speed", columns.map { $0.copy > 0 ? speed($0.copy) : "—" })
             line("Power", columns.map { $0.watts > 0 ? "\($0.watts) W" : "—" })
         }.font(.system(size: 11)).monospacedDigit()
     }

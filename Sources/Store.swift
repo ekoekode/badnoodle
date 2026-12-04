@@ -42,6 +42,7 @@ struct SavedCable: Codable, Identifiable {
     @Published var events: [Int: [PowerEvent]] = [:]
     @Published var cables: [SavedCable] = []
     @Published var traffic: [Int: [TrafficPoint]] = [:]
+    @Published var top: [Int: Double] = [:]         // port -> highest MB/s since plugged in
     @Published var sessions: [String: Peaks] = [:]  // cable key -> since it was plugged in
     private var counters: (time: Date, all: [String: Counter]) = (.distantPast, [:])
 
@@ -78,7 +79,7 @@ struct SavedCable: Codable, Identifiable {
     }
 
     private func measure(_ r: PortReport, _ new: [String: Counter], _ now: Date) {
-        guard r.active else { traffic[r.id] = nil; return }
+        guard r.active else { traffic[r.id] = nil; top[r.id] = nil; return }
         let gap = now.timeIntervalSince(counters.time)
         var point: TrafficPoint?
         if let d = r.demoRate { point = TrafficPoint(time: now, read: d.read, write: d.write) }
@@ -96,6 +97,7 @@ struct SavedCable: Codable, Identifiable {
             }
         }
         guard let point else { return }
+        top[r.id] = max(top[r.id] ?? 0, point.read, point.write)
         traffic[r.id] = ((traffic[r.id] ?? []) + [point]).filter { now.timeIntervalSince($0.time) <= 120 }
     }
     /// Data is moving: worth looking every second so the real peak is caught.
