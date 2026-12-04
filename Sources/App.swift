@@ -140,9 +140,18 @@ extension Card {
     }
 }
 
+struct SDOutline: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.addLines([CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY),
+                    CGPoint(x: r.minX + r.width * 0.5, y: r.maxY), CGPoint(x: r.minX, y: r.maxY - r.width * 0.5)])
+        p.closeSubpath()
+        return p
+    }
+}
 /// Small glass indicator on the edge: shows where you can hover. Clicks pass through.
 struct Hint: View {
-    var hdmi = false, left = true, magsafe = false, on = false
+    var hdmi = false, left = true, magsafe = false, sd = false, on = false
     private var fill: AnyShapeStyle { on ? AnyShapeStyle(Color.green) : AnyShapeStyle(.regularMaterial) }
     var body: some View {
         if hdmi {
@@ -155,6 +164,7 @@ struct Hint: View {
                 .shadow(color: .black.opacity(0.25), radius: 1.5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if magsafe { pins }
+        else if sd { card }
         else { capsule }
     }
     /// Fatter than the USB-C capsule, with the connector's five contacts as dots.
@@ -164,6 +174,17 @@ struct Hint: View {
             .overlay(Capsule().strokeBorder(.primary.opacity(0.45), lineWidth: 1))
             .shadow(color: .black.opacity(0.25), radius: 1.5)
             .frame(width: 11, height: 46)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    /// An SD card seen edge on: one corner cut, six contacts for teeth.
+    var card: some View {
+        SDOutline().fill(fill)
+            .overlay(SDOutline().stroke(.primary.opacity(0.55), lineWidth: 1))
+            .overlay(VStack(spacing: 2) { ForEach(0..<6, id: \.self) { _ in Rectangle().fill(.primary.opacity(0.8)).frame(width: 5, height: 3.5) } }
+                .offset(x: left ? -1.5 : 1.5, y: -1))
+            .frame(width: 11, height: 44)
+            .scaleEffect(x: left ? -1 : 1, y: 1)    // the cut corner faces away from the edge
+            .shadow(color: .black.opacity(0.25), radius: 1.5)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     var capsule: some View {
@@ -228,12 +249,12 @@ struct Glass: ViewModifier {
                 w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false
                 w.level = .statusBar; w.ignoresMouseEvents = true; w.hidesOnDeactivate = false
                 w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-                w.contentView = NSHostingView(rootView: Hint(hdmi: p.hdmi, left: Self.left(p), magsafe: p.magsafe))
+                w.contentView = NSHostingView(rootView: Hint(hdmi: p.hdmi, left: Self.left(p), magsafe: p.magsafe, sd: p.sd))
                 hints[p.id] = w; return w
             }()
             // The port whose card is open stays marked, highlighted.
             if let host = w.contentView as? NSHostingView<Hint>, host.rootView.on != (panels[p.id] != nil) {
-                host.rootView = Hint(hdmi: p.hdmi, left: Self.left(p), magsafe: p.magsafe, on: panels[p.id] != nil)
+                host.rootView = Hint(hdmi: p.hdmi, left: Self.left(p), magsafe: p.magsafe, sd: p.sd, on: panels[p.id] != nil)
             }
             if w.frame != r { w.setFrame(r, display: true) }
             w.orderFrontRegardless()
