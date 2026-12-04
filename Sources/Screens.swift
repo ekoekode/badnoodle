@@ -20,6 +20,16 @@ enum Screen: String, CaseIterable, Identifiable {
 @MainActor final class Route: ObservableObject {
     @Published var screen = Screen.link
     @Published var port: Int?
+    /// Told how tall the screen would like to be, so the window can follow.
+    var fit: (CGFloat) -> Void = { _ in }
+}
+
+private struct Tall: PreferenceKey {
+    static let defaultValue: [String: CGFloat] = [:]
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) { value.merge(nextValue()) { $1 } }
+}
+private extension View {
+    func tall(_ key: String) -> some View { background(GeometryReader { g in Color.clear.preference(key: Tall.self, value: [key: g.size.height]) }) }
 }
 
 struct DetailView: View {
@@ -30,6 +40,7 @@ struct DetailView: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            VStack(spacing: 10) {
             Picker("Screen", selection: $route.screen) {
                 ForEach(Screen.allCases) { Image(systemName: $0.icon).help($0.rawValue).accessibilityLabel($0.rawValue).tag($0) }
             }.pickerStyle(.segmented).labelsHidden()
@@ -42,6 +53,7 @@ struct DetailView: View {
                     }.labelsHidden().fixedSize()
                 }
             }
+            }.tall("head")
             ScrollView {
                 VStack(spacing: 8) {
                     if route.screen == .cables { CablesScreen(store: store) }
@@ -54,10 +66,12 @@ struct DetailView: View {
                         default: CableScreen(r: r)
                         }
                     } else { Empty(icon: "powerplug", text: "Nothing plugged in") }
-                }.padding(.bottom, 8)
+                }.padding(.bottom, 8).tall("body")
             }
         }
-        .padding(14).frame(width: 380).frame(minHeight: 520, maxHeight: .infinity)
+        .padding(14).frame(width: 380).frame(maxHeight: .infinity, alignment: .top)
+        // 14 padding above and below, 10 between the header and the content.
+        .onPreferenceChange(Tall.self) { h in if let a = h["head"], let b = h["body"] { route.fit(a + b + 38) } }
     }
 }
 

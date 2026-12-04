@@ -249,7 +249,8 @@ struct Glass: ViewModifier {
         // If the location is unknown, stack by number to avoid overlap.
         // The SD slot is at the front right, so lower than the right USB-C port.
         // HDMI sits behind the right USB-C port.
-        let dy: CGFloat = l == "right-hdmi" ? 190 : l == "sd" ? 20 : l == "magsafe" ? 230 : l.hasSuffix("back") ? 150 : l.hasSuffix("front") ? 70 : l == "left" || l == "right" ? 110 : 70 + 80 * CGFloat(p.id - 1)
+        // Kept low and close together: 60 pt from one port to the next.
+        let dy: CGFloat = l == "right-hdmi" ? 120 : l == "sd" ? 5 : l == "magsafe" ? 140 : l.hasSuffix("back") ? 80 : l.hasSuffix("front") ? 20 : l == "left" || l == "right" ? 60 : 20 + 60 * CGFloat(p.id - 1)
         // The window is taller than the card so a device list fits; keep its centre where it was.
         return NSRect(origin: NSPoint(x: left(p) ? s.frame.minX : s.frame.maxX - size.width, y: s.frame.minY + dy + 50 - size.height / 2), size: size)
     }
@@ -259,7 +260,7 @@ struct Glass: ViewModifier {
     static func edge(_ p: PortReport) -> NSRect? {
         guard !desktop, let f = frame(p) else { return nil }
         // Same height on screen as before the card window grew.
-        return NSRect(x: left(p) ? f.minX - 1 : f.maxX - 5, y: center(p) - 35, width: 6, height: 70)
+        return NSRect(x: left(p) ? f.minX - 1 : f.maxX - 5, y: center(p) - 28, width: 6, height: 56)
     }
     /// Visible card (excluding the empty part of the window).
     func card(_ p: PortReport) -> NSRect? {
@@ -270,6 +271,20 @@ struct Glass: ViewModifier {
         let cw = min(f.width, fit.width), ch = max(80, min(f.height, fit.height))
         return NSRect(x: Self.left(p) ? f.minX - 1 : f.maxX - cw, y: f.midY - ch / 2, width: cw + 1, height: ch)
     }
+    /// Laptop: each card sits level with its port, moved up as far as needed to stay on screen and clear of the card below.
+    private func spots() -> [Int: NSPoint] {
+        guard !Self.desktop, let s = Self.screen() else { return [:] }
+        var out: [Int: NSPoint] = [:], top: [Bool: CGFloat] = [:]
+        for (n, p) in shownPorts.filter({ panels[$0.key] != nil }).sorted(by: { Self.center($0.value) < Self.center($1.value) }) {
+            guard let target = Self.frame(p), let host = panels[n]?.contentView as? CardHost else { continue }
+            let h = host.fittingSize.height - 28, side = Self.left(p)       // without the card's own padding
+            let bottom = max(target.midY - h / 2, s.frame.minY + 14, top[side] ?? 0)
+            top[side] = bottom + h + 8
+            out[n] = NSPoint(x: target.minX, y: bottom + h / 2 - Self.size.height / 2)
+        }
+        return out
+    }
+    private var shownPorts: [Int: PortReport] = [:]
     func visible(_ n: Int) -> Bool { panels[n] != nil }
     var any: Bool { !panels.isEmpty }
     func hideSoon(_ n: Int, _ t: Double) {
@@ -278,14 +293,13 @@ struct Glass: ViewModifier {
     }
     func show(_ p: PortReport, settled: Bool, seconds: Double = 4, interactive: Bool = false) {
         guard let target = Self.frame(p) else { return }
+        // Opening a card closes the others.
+        if interactive { for n in Array(panels.keys) where n != p.id { hide(n) } }
         let left = Self.left(p), size = Self.size
-        var end = target.origin
         let host = CardHost(rootView: card(for: p, settled: settled, left: left, interactive: interactive))
-        // A tall card at a low port is moved up so its bottom stays on screen.
-        if let s = Self.screen() { end.y += max(0, s.frame.minY - (target.midY - host.fittingSize.height / 2)) }
         let fresh = panels[p.id] == nil
         let w = panels[p.id] ?? {
-            let w = NSPanel(contentRect: NSRect(origin: end, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            let w = NSPanel(contentRect: NSRect(origin: target.origin, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false
             w.level = .statusBar; w.ignoresMouseEvents = true; w.hidesOnDeactivate = false
             w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
@@ -295,6 +309,9 @@ struct Glass: ViewModifier {
         w.ignoresMouseEvents = !interactive
         w.contentView = host
         shownAs[p.id] = (settled, interactive)
+        shownPorts[p.id] = p
+        let spots = spots(), end = spots[p.id] ?? target.origin
+        for (n, o) in spots where n != p.id { panels[n]?.animator().setFrame(NSRect(origin: o, size: size), display: true) }
         if fresh {
             w.setFrame(NSRect(origin: NSPoint(x: end.x + (left ? -24 : 24), y: end.y), size: size), display: true)
             w.alphaValue = 0
@@ -313,18 +330,15 @@ struct Glass: ViewModifier {
         }
     }
     /// An opened list makes the card taller: keep it on screen.
-    private func refit(_ p: PortReport) {
+    private func refit() {
         DispatchQueue.main.async { MainActor.assumeIsolated {
             if Self.desktop { self.stack(); return }
-            guard let w = self.panels[p.id], let host = w.contentView as? CardHost, let target = Self.frame(p), let s = Self.screen() else { return }
-            var origin = target.origin
-            origin.y += max(0, s.frame.minY - (target.midY - host.fittingSize.height / 2))
-            w.setFrame(NSRect(origin: origin, size: Self.size), display: true)
+            for (n, o) in self.spots() { self.panels[n]?.setFrame(NSRect(origin: o, size: Self.size), display: true) }
         } }
     }
     private var shownAs: [Int: (Bool, Bool)] = [:]
     private func card(for p: PortReport, settled: Bool, left: Bool, interactive: Bool) -> Card {
-        Card(r: p, settled: settled, left: left, interactive: interactive, details: { [weak self] s in self?.details(p.id, s) }, resized: { [weak self] in self?.refit(p) })
+        Card(r: p, settled: settled, left: left, interactive: interactive, details: { [weak self] s in self?.details(p.id, s) }, resized: { [weak self] in self?.refit() })
     }
     /// New figures for cards that are already open; timers and eject state stay.
     func rerender(_ ports: [PortReport]) {
@@ -483,14 +497,27 @@ struct Glass: ViewModifier {
         popover.performClose(nil)
         route.screen = screen; if let port { route.port = port }
         if window == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: DetailView(store: store, route: route)))
-            w.title = "BadNoodle"; w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            let host = NSHostingController(rootView: DetailView(store: store, route: route))
+            host.sizingOptions = []     // the height is set by fit(height:), not by SwiftUI
+            let w = NSWindow(contentViewController: host)
+            w.title = "BadNoodle"; w.styleMask = [.titled, .closable, .miniaturizable]
             w.setContentSize(NSSize(width: 380, height: 600)); w.isReleasedWhenClosed = false; w.center()
             window = w
+            route.fit = { [weak self] h in DispatchQueue.main.async { MainActor.assumeIsolated { self?.fit(height: h) } } }
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         read()
+    }
+    static let tallest: CGFloat = 600
+    /// The window follows its content up to the tallest size, then the content scrolls. The title bar stays put.
+    func fit(height: CGFloat) {
+        guard let w = window else { return }
+        let h = min(Self.tallest, ceil(height)), old = w.frame
+        guard abs(w.contentRect(forFrameRect: old).height - h) > 0.5 else { return }
+        var f = w.frameRect(forContentRect: NSRect(x: 0, y: 0, width: 380, height: h))
+        f.origin = NSPoint(x: old.minX, y: old.maxY - f.height)
+        w.setFrame(f, display: true, animate: false)
     }
     /// Everything that can change what a port shows asks for one read.
     func listen() {
@@ -566,7 +593,7 @@ struct Glass: ViewModifier {
         for p in ports where p.active {
             let n = p.id
             if overlay.visible(n), holder == nil || holder == n, overlay.card(p)?.contains(m) == true {
-                if !held.contains(n) { held.insert(n); overlay.show(p, settled: true, seconds: 600, interactive: true) } else { overlay.hideSoon(n, 600) }
+                if !held.contains(n) { held = [n]; overlay.show(p, settled: true, seconds: 600, interactive: true) } else { overlay.hideSoon(n, 600) }
             } else if held.remove(n) != nil, overlay.visible(n) { overlay.hideSoon(n, 0.4) }
             if !overlay.visible(n), Overlay.edge(p)?.contains(m) == true { over = n }
         }
@@ -587,7 +614,7 @@ struct Glass: ViewModifier {
                 guard let p = self.ports.first(where: { $0.id == n && $0.active }),
                       Overlay.edge(p)?.contains(NSEvent.mouseLocation) == true else { return }
                 // Show what is known at once; the read that follows fills in live figures.
-                self.held.insert(n)
+                self.held = [n]
                 self.overlay.show(p, settled: true, seconds: 600, interactive: true)
                 self.read()
                 self.mouse(NSEvent.mouseLocation)
