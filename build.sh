@@ -21,7 +21,7 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>io.github.ekoekode.badnoodle</string>
 <key>CFBundleName</key><string>BadNoodle</string><key>CFBundleExecutable</key><string>BadNoodle</string>
-<key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.5.15</string>
+<key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.5.16</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string><key>CFBundleIconFile</key><string>AppIcon</string><key>LSUIElement</key><true/></dict></plist>
 P
 codesign --force --sign - "$APP"

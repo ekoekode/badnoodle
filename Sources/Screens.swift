@@ -85,8 +85,7 @@ struct DetailView: View {
                 tabs([.link, .cable, .power, .device])
                 Spacer(minLength: 8)
                 tabs([.sd, .display])
-                Spacer(minLength: 8)
-                tabs([.settings])
+                tabs([.settings]).padding(.leading, 8)
             }
             HStack {
                 Text(route.screen.rawValue).font(.system(size: 17, weight: .bold))
